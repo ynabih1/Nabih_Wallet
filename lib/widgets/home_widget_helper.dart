@@ -8,7 +8,7 @@ class HomeWidgetHelper {
   }) async {
     try {
       final formatter = NumberFormat('#,##0', 'en_US');
-      final balanceText = '$currencySymbol${formatter.format(balance)}';
+      final balanceText = '${formatter.format(balance)} $currencySymbol';
 
       await HomeWidget.saveWidgetData<String>('balance', balanceText);
       await HomeWidget.updateWidget(
