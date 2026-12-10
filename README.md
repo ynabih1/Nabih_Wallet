@@ -1,48 +1,44 @@
-# Nabih Wallet 
+# Nabih Wallet
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white" alt="Flutter"/>
-  <img src="https://img.shields.io/badge/Dart-3.4+-0175C2?logo=dart&logoColor=white" alt="Dart"/>
-  <img src="https://img.shields.io/badge/Design-Material%203-6750A4?logo=materialdesign&logoColor=white" alt="Material 3"/>
-  <img src="https://img.shields.io/badge/Languages-العربية%20%7C%20English-15803D" alt="Languages"/>
-  <img src="https://img.shields.io/badge/Privacy-100%25%20Offline-181C24" alt="Offline First"/>
-</p>
+![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=flat-square&logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart-3.4+-0175C2?style=flat-square&logo=dart&logoColor=white)
+![Material 3](https://img.shields.io/badge/Material_3-Dynamic_Color-6750A4?style=flat-square&logo=materialdesign&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS-3DDC84?style=flat-square)
 
-**Nabih Wallet** is a modern, privacy-first personal finance, budget, and debt tracking app built with **Flutter** and **Material 3**. It supports both **Arabic (RTL)** and **English (LTR)** out of the box and stores all your financial data locally on your device.
+A modern, privacy-focused personal finance, budgeting, and debt tracking app built with **Flutter** and **Material 3**. All financial data is stored locally on your device with offline support, biometric security, and exportable PDF expense reports.
 
 ---
 
-##  Features 
+## Features
 
-- **Smart Daily Budget & Rollover | ميزانية يومية ذكية:** Automatically calculates your daily allowance based on your remaining balance and target end date, rolling unused savings into the next day.
-- **Multi-Account Management | إدارة الحسابات:** Track Wallet, Bank, Card, Savings, and Investment accounts with drag-and-drop reordering and account-to-account transfers.
-- **Debts & Installment Payments | متابعة الديون والدفعات:** Track personal debts, loans, cards, and installments; record full or partial payments (`25%`, `50%`, `Full`), optionally deduct payments directly from any account, monitor progress bars, and manage payment history.
-- **Transactions & Category Analytics | المعاملات وتحليل الفئات:** Log income, expenses, and transfers, filter by Month or All Time, and view top spending categories with visual progress bars.
-- **Professional PDF Expense Reports | تصدير تقارير PDF:** Generate styled Material 3 PDF reports for a **Selected Month** or **All Months** (with a monthly comparison summary page), supporting both Arabic RTL and English LTR, ready to save or share.
-- **Custom Categories | فئات مخصصة:** Create, edit, and delete custom income and expense categories with customizable icons and colors.
-- **Biometric & PIN Lock | القفل بالبصمة ورمز PIN:** Protect your finances using Fingerprint / Face ID with an encrypted SHA-256 PIN fallback.
-- **Material 3 & Material You | مظهر عصري:** Supports Light, Dark, and System theme modes plus dynamic system colors on Android.
-- **Backup & Restore | النسخ الاحتياطي والاستعادة:** Export and import all accounts, transactions, categories, and debts as JSON files anytime.
-- **Home Screen Widget | ويدجت الشاشة الرئيسية:** View your current balance right from your home screen.
-
----
-
-## Tech Stack 
-
-| Category | Packages |
-| :--- | :--- |
-| **Framework** | Flutter (Material 3) |
-| **State Management** | `provider` |
-| **Local Storage** | `shared_preferences` |
-| **PDF Reports** | `pdf`, `printing` (Cairo font for Arabic & English) |
-| **Security** | `local_auth`, `crypto` (SHA-256 PIN hashing) |
-| **Theming & Localization** | `dynamic_color`, `flutter_localizations`, `intl` |
-| **Files & Sharing** | `file_picker`, `path_provider`, `share_plus` |
-| **Home Widget** | `home_widget` |
+- **Guided Onboarding**: Quick initial setup for language, preferred currency (EGP, SAR, AED, USD, EUR, GBP), starting accounts, and budget period.
+- **Smart Daily Budget & Rollover**: Tracks your remaining balance and calculates a dynamic daily allowance based on days remaining in your budget period, automatically rolling over unspent savings to the following day.
+- **Multi-Account Management**: Organize balances across **Wallet**, **Bank**, **Card**, **Savings**, and **Investment** accounts with drag-and-drop reordering, account-to-account transfers, and overdraft warnings.
+- **Debts & Payment Tracking**: Track personal debts, loans, credit cards, installments, and business liabilities. Record partial or full payments with quick-fill percentages (`25%`, `50%`, `Full`), optionally deduct payments from an account, and review full payment history.
+- **Transactions & Category Analytics**: Filter transactions by **Month** or **All Time**, inspect income vs. spending summaries, view top spending categories with visual progress indicators, and edit or delete entries anytime.
+- **PDF Expense Reports**: Export styled Material 3 PDF reports for a **Selected Month** or **All Months** (with a consolidated multi-month summary page). Supports both **Save to Device** and **Share**.
+- **Custom Categories**: Add, edit, and delete custom income and expense categories with customizable icons and colors.
+- **Biometric & PIN Lock**: Protect your financial data using device biometrics (Fingerprint / Face ID / Iris) with a SHA-256 hashed PIN fallback.
+- **Material 3 & Dynamic Color**: Supports Light, Dark, and System themes along with Material You dynamic color harmonization.
+- **Bilingual Support**: Full **English (LTR)** and **Arabic (RTL)** localization with instant in-app language switching.
+- **Local Backup & Restore**: Export and restore all accounts, categories, transactions, and debts via JSON backup files.
+- **Home Screen Widget**: Displays your live current balance directly on your device's home screen.
 
 ---
 
-##  Project Structure
+## Tech Stack
+
+- **Framework**: Flutter & Dart (Material 3)
+- **State Management**: `provider`
+- **Local Persistence**: `shared_preferences`
+- **PDF Generation & Sharing**: `pdf`, `printing`, `path_provider`, `share_plus`, `file_picker`
+- **Security**: `local_auth`, `crypto`
+- **Theming & Widgets**: `dynamic_color`, `home_widget`
+- **Localization & Formatting**: `flutter_localizations`, `intl`
+
+---
+
+## Project Structure
 
 ```text
 lib/
@@ -51,18 +47,18 @@ lib/
 ├── model.dart
 ├── onboarding.dart
 ├── home.dart
-├── controller/
-│   └── controller.dart
 ├── constants/
 │   └── app_strings.dart
+├── controller/
+│   └── controller.dart
+├── helper/
+│   ├── icon.dart
+│   └── pdf_exporter.dart
 ├── l10n/
 │   └── app_localizations.dart
 ├── manager/
 │   ├── language_manager.dart
 │   └── theme_manager.dart
-├── helper/
-│   ├── icon.dart
-│   └── pdf_exporter.dart
 ├── tab/
 │   ├── overview.dart
 │   ├── accounts.dart
