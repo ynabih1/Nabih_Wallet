@@ -1,4 +1,4 @@
-# Nabih Wallet 💳
+# Nabih Wallet 
 
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white" alt="Flutter"/>
@@ -10,11 +10,9 @@
 
 **Nabih Wallet** is a modern, privacy-first personal finance, budget, and debt tracking app built with **Flutter** and **Material 3**. It supports both **Arabic (RTL)** and **English (LTR)** out of the box and stores all your financial data locally on your device.
 
-**نبيه واليت (Nabih Wallet)** هو تطبيق حديث لإدارة المصروفات، الميزانية اليومية، الحسابات، والديون مبني بـ **Flutter** وتصميم **Material 3**، يدعم اللغتين **العربية (RTL)** و**الإنجليزية (LTR)** ويعمل بالكامل بدون إنترنت مع حفظ جميع بياناتك محلياً على جهازك.
-
 ---
 
-## ✨ Features | المميزات
+##  Features 
 
 - **Smart Daily Budget & Rollover | ميزانية يومية ذكية:** Automatically calculates your daily allowance based on your remaining balance and target end date, rolling unused savings into the next day.
 - **Multi-Account Management | إدارة الحسابات:** Track Wallet, Bank, Card, Savings, and Investment accounts with drag-and-drop reordering and account-to-account transfers.
@@ -29,7 +27,7 @@
 
 ---
 
-## 🛠️ Tech Stack | التقنيات المستخدمة
+## Tech Stack 
 
 | Category | Packages |
 | :--- | :--- |
@@ -44,7 +42,7 @@
 
 ---
 
-## 📂 Project Structure | هيكل المشروع
+##  Project Structure
 
 ```text
 lib/
