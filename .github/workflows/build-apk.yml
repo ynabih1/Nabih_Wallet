@@ -50,14 +50,30 @@ jobs:
 
       - name: Configure Android 8 Compatibility & App Identity
         run: |
+          # 1. Set minSdk = 24 & add explicit AppCompat/Fragment dependencies
           if [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/g' android/app/build.gradle.kts
-            sed -i 's/minSdkVersion = flutter.minSdkVersion/minSdkVersion = 26/g' android/app/build.gradle.kts
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
+            sed -i 's/minSdkVersion = flutter.minSdkVersion/minSdkVersion = 24/g' android/app/build.gradle.kts
+            cat << 'EOF' >> android/app/build.gradle.kts
+
+          dependencies {
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("androidx.fragment:fragment-ktx:1.8.5")
+          }
+          EOF
           elif [ -f android/app/build.gradle ]; then
-            sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 26/g' android/app/build.gradle
-            sed -i 's/minSdk flutter.minSdkVersion/minSdk 26/g' android/app/build.gradle
+            sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' android/app/build.gradle
+            sed -i 's/minSdk flutter.minSdkVersion/minSdk 24/g' android/app/build.gradle
+            cat << 'EOF' >> android/app/build.gradle
+
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'androidx.fragment:fragment-ktx:1.8.5'
+          }
+          EOF
           fi
 
+          # 2. Configure AndroidManifest.xml (Disable Impeller for Android 8 + Biometric + extractNativeLibs)
           cat << 'EOF' > android/app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
@@ -67,7 +83,8 @@ jobs:
               <application
                   android:label="Nabih Wallet"
                   android:name="${applicationName}"
-                  android:icon="@mipmap/ic_launcher">
+                  android:icon="@mipmap/ic_launcher"
+                  android:extractNativeLibs="true">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
@@ -86,6 +103,9 @@ jobs:
                       </intent-filter>
                   </activity>
                   <meta-data
+                      android:name="io.flutter.embedding.android.EnableImpeller"
+                      android:value="false" />
+                  <meta-data
                       android:name="flutterEmbedding"
                       android:value="2" />
               </application>
@@ -99,6 +119,7 @@ jobs:
           </manifest>
           EOF
 
+          # 3. Configure AppCompat Themes (Required for local_auth on Android 8)
           mkdir -p android/app/src/main/res/values android/app/src/main/res/values-night
           cat << 'EOF' > android/app/src/main/res/values/styles.xml
           <?xml version="1.0" encoding="utf-8"?>
@@ -113,6 +134,7 @@ jobs:
           EOF
           cp android/app/src/main/res/values/styles.xml android/app/src/main/res/values-night/styles.xml
 
+          # 4. Configure MainActivity as FlutterFragmentActivity
           MAIN_KT=$(find android/app/src/main -name "MainActivity.kt" | head -n 1)
           MAIN_JAVA=$(find android/app/src/main -name "MainActivity.java" | head -n 1)
           if [ -n "$MAIN_KT" ]; then
@@ -125,6 +147,7 @@ jobs:
             printf "%s\n\nimport io.flutter.embedding.android.FlutterFragmentActivity\n\nclass MainActivity : FlutterFragmentActivity()\n" "$PKG" > "$DIR/MainActivity.kt"
           fi
 
+          # 5. Add Nabih Wallet Adaptive Icon (if not uploaded manually)
           mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
           if [ ! -f android/app/src/main/res/drawable/ic_launcher_foreground.xml ]; then
             cat << 'EOF' > android/app/src/main/res/drawable/ic_launcher_foreground.xml
