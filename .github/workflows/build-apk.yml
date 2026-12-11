@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build-android:
-    name: Build Release APK (Android 8+)
+    name: Build Release APK (Android 7 - 15)
     runs-on: ubuntu-latest
 
     steps:
@@ -33,24 +33,23 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Auto-Generate Android Project (if missing)
+      - name: Generate Clean Android Project
         run: |
-          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
-            mkdir -p /tmp/nabih_backup
-            cp -r lib /tmp/nabih_backup/
-            cp pubspec.yaml /tmp/nabih_backup/
-            [ -d assets ] && cp -r assets /tmp/nabih_backup/
-            flutter create --platforms=android --org com.nabih --project-name wallet .
-            rm -rf lib
-            cp -r /tmp/nabih_backup/lib ./
-            cp /tmp/nabih_backup/pubspec.yaml ./
-            [ -d /tmp/nabih_backup/assets ] && cp -r /tmp/nabih_backup/assets ./
-            rm -rf /tmp/nabih_backup
-          fi
+          mkdir -p /tmp/nabih_backup
+          cp -r lib /tmp/nabih_backup/
+          cp pubspec.yaml /tmp/nabih_backup/
+          [ -d assets ] && cp -r assets /tmp/nabih_backup/
+          rm -rf android
+          flutter create --platforms=android --org com.nabih --project-name wallet .
+          rm -rf lib
+          cp -r /tmp/nabih_backup/lib ./
+          cp /tmp/nabih_backup/pubspec.yaml ./
+          [ -d /tmp/nabih_backup/assets ] && cp -r /tmp/nabih_backup/assets ./
+          rm -rf /tmp/nabih_backup
 
-      - name: Configure Android 8 Compatibility & App Identity
+      - name: Configure Android 8+ Compatibility & App Identity
         run: |
-          # 1. Set minSdk = 24, legacy jniLibs packaging for Android 8, and explicit AppCompat/Fragment deps
+          # 1. Gradle settings (minSdk 24, legacy jniLibs packaging, AppCompat & Fragment)
           if [ -f android/app/build.gradle.kts ]; then
             sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
             sed -i 's/minSdkVersion = flutter.minSdkVersion/minSdkVersion = 24/g' android/app/build.gradle.kts
@@ -89,7 +88,7 @@ jobs:
           EOF
           fi
 
-          # 2. Configure AndroidManifest.xml (Disable Impeller for Android 8 + Biometric)
+          # 2. AndroidManifest.xml (Disable Impeller + Biometric permissions)
           cat << 'EOF' > android/app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
@@ -134,8 +133,11 @@ jobs:
           </manifest>
           EOF
 
-          # 3. Configure AppCompat Themes (Required for local_auth on Android 8)
-          mkdir -p android/app/src/main/res/values android/app/src/main/res/values-night
+          # 3. Update ALL styles.xml (values, values-night, values-v31, values-night-v31)
+          mkdir -p android/app/src/main/res/values \
+                   android/app/src/main/res/values-night \
+                   android/app/src/main/res/values-v31 \
+                   android/app/src/main/res/values-night-v31
           cat << 'EOF' > android/app/src/main/res/values/styles.xml
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
@@ -148,23 +150,23 @@ jobs:
           </resources>
           EOF
           cp android/app/src/main/res/values/styles.xml android/app/src/main/res/values-night/styles.xml
+          cp android/app/src/main/res/values/styles.xml android/app/src/main/res/values-v31/styles.xml
+          cp android/app/src/main/res/values/styles.xml android/app/src/main/res/values-night-v31/styles.xml
 
-          # 4. Configure MainActivity as FlutterFragmentActivity
-          MAIN_KT=$(find android/app/src/main -name "MainActivity.kt" | head -n 1)
-          MAIN_JAVA=$(find android/app/src/main -name "MainActivity.java" | head -n 1)
-          if [ -n "$MAIN_KT" ]; then
-            PKG=$(grep "^package " "$MAIN_KT" | head -n 1)
-            printf "%s\n\nimport io.flutter.embedding.android.FlutterFragmentActivity\n\nclass MainActivity : FlutterFragmentActivity()\n" "$PKG" > "$MAIN_KT"
-          elif [ -n "$MAIN_JAVA" ]; then
-            PKG=$(grep "^package " "$MAIN_JAVA" | head -n 1 | tr -d ';')
-            DIR=$(dirname "$MAIN_JAVA")
-            rm -f "$MAIN_JAVA"
-            printf "%s\n\nimport io.flutter.embedding.android.FlutterFragmentActivity\n\nclass MainActivity : FlutterFragmentActivity()\n" "$PKG" > "$DIR/MainActivity.kt"
-          fi
+          # 4. MainActivity extending FlutterFragmentActivity
+          cat << 'EOF' > android/app/src/main/kotlin/com/nabih/wallet/MainActivity.kt
+          package com.nabih.wallet
 
-          # 5. Add Nabih Wallet Adaptive Icon (if not uploaded manually)
+          import io.flutter.embedding.android.FlutterFragmentActivity
+
+          class MainActivity : FlutterFragmentActivity()
+          EOF
+
+          # 5. Nabih Wallet Adaptive Icon
           mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
-          if [ ! -f android/app/src/main/res/drawable/ic_launcher_foreground.xml ]; then
+          if [ -f ic_launcher_foreground.xml ]; then
+            cp ic_launcher_foreground.xml android/app/src/main/res/drawable/ic_launcher_foreground.xml
+          else
             cat << 'EOF' > android/app/src/main/res/drawable/ic_launcher_foreground.xml
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp"
@@ -186,7 +188,9 @@ jobs:
           </vector>
           EOF
           fi
-          if [ ! -f android/app/src/main/res/drawable/ic_launcher_background.xml ]; then
+          if [ -f ic_launcher_background.xml ]; then
+            cp ic_launcher_background.xml android/app/src/main/res/drawable/ic_launcher_background.xml
+          else
             cat << 'EOF' > android/app/src/main/res/drawable/ic_launcher_background.xml
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
               android:shape="rectangle">
