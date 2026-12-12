@@ -741,7 +741,8 @@ class OverviewTab extends StatelessWidget {
       currencySymbol,
     );
 
-    String transactionType = _isTransferTransaction(transaction)
+    final isTransfer = _isTransferTransaction(transaction);
+    String transactionType = isTransfer
         ? 'transfer'
         : (transaction.isIncome ? 'income' : 'expense');
     Account selectedAccount = _getAccountById(transaction.accountId);
@@ -756,7 +757,7 @@ class OverviewTab extends StatelessWidget {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            color: theme.colorScheme.surfaceContainerLow,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           padding: EdgeInsets.only(
@@ -785,43 +786,41 @@ class OverviewTab extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 20),
-                SegmentedButton<String>(
-                  segments: [
-                    ButtonSegment(
-                      value: 'expense',
-                      label: Text(AppStrings.expense),
-                      icon: const Icon(Icons.remove_circle_outline),
+                if (!isTransfer) ...[
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(
+                          value: 'expense',
+                          label: Text(AppStrings.expense),
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
+                        ButtonSegment(
+                          value: 'income',
+                          label: Text(AppStrings.income),
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
+                      selected: {transactionType},
+                      onSelectionChanged: (v) {
+                        setDialogState(() {
+                          transactionType = v.first;
+                          selectedCategory = categories.firstWhere(
+                            (c) =>
+                                c.isExpense != (transactionType == 'income') &&
+                                c.name != 'Transfer',
+                            orElse: () => categories.first,
+                          );
+                        });
+                      },
                     ),
-                    ButtonSegment(
-                      value: 'income',
-                      label: Text(AppStrings.income),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                    ButtonSegment(
-                      value: 'transfer',
-                      label: Text(AppStrings.transfer),
-                      icon: const Icon(Icons.swap_horiz),
-                    ),
-                  ],
-                  selected: {transactionType},
-                  onSelectionChanged: (v) {
-                    setDialogState(() {
-                      transactionType = v.first;
-                      if (transactionType != 'transfer') {
-                        selectedCategory = categories.firstWhere(
-                          (c) =>
-                              c.isExpense != (transactionType == 'income') &&
-                              c.name != 'Transfer',
-                          orElse: () => categories.first,
-                        );
-                      }
-                    });
-                  },
-                ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 Material(
-                  color: theme.colorScheme.secondaryContainer,
+                  color: theme.colorScheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(20),
                   child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -831,7 +830,7 @@ class OverviewTab extends StatelessWidget {
                         Text(
                           AppStrings.amount,
                           style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.onSecondaryContainer,
+                            color: theme.colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -848,7 +847,7 @@ class OverviewTab extends StatelessWidget {
                             prefixText: '$displaySymbol ',
                             prefixStyle: theme.textTheme.displaySmall?.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.primary,
+                              color: theme.colorScheme.onSurface,
                             ),
                             contentPadding: EdgeInsets.zero,
                           ),
@@ -873,15 +872,23 @@ class OverviewTab extends StatelessWidget {
                     final selected = selectedAccount.id == acc.id;
                     return FilterChip(
                       selected: selected,
+                      showCheckmark: false,
                       label: Text(acc.name),
                       avatar: Icon(acc.icon, size: 16, color: acc.color),
+                      backgroundColor: Colors.transparent,
+                      selectedColor: theme.colorScheme.primaryContainer,
+                      side: BorderSide(
+                        color: selected
+                            ? Colors.transparent
+                            : theme.colorScheme.outlineVariant,
+                      ),
                       onSelected: (s) {
                         if (s) setDialogState(() => selectedAccount = acc);
                       },
                     );
                   }).toList(),
                 ),
-                if (transactionType != 'transfer') ...[
+                if (!isTransfer) ...[
                   const SizedBox(height: 20),
                   Text(
                     AppStrings.category,
@@ -903,8 +910,16 @@ class OverviewTab extends StatelessWidget {
                           final selected = selectedCategory.id == cat.id;
                           return FilterChip(
                             selected: selected,
+                            showCheckmark: false,
                             label: Text(cat.name),
                             avatar: Icon(cat.icon, size: 16, color: cat.color),
+                            backgroundColor: Colors.transparent,
+                            selectedColor: theme.colorScheme.primaryContainer,
+                            side: BorderSide(
+                              color: selected
+                                  ? Colors.transparent
+                                  : theme.colorScheme.outlineVariant,
+                            ),
                             onSelected: (s) {
                               if (s) {
                                 setDialogState(() => selectedCategory = cat);
@@ -932,14 +947,14 @@ class OverviewTab extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest,
+                      color: theme.colorScheme.surfaceContainerHigh,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       children: [
                         Icon(
                           Icons.calendar_today,
-                          color: theme.colorScheme.primary,
+                          color: theme.colorScheme.onSurfaceVariant,
                           size: 20,
                         ),
                         const SizedBox(width: 12),
@@ -960,7 +975,7 @@ class OverviewTab extends StatelessWidget {
                   decoration: InputDecoration(
                     labelText: AppStrings.noteOptional,
                     filled: true,
-                    fillColor: theme.colorScheme.surfaceContainerHighest,
+                    fillColor: theme.colorScheme.surfaceContainerHigh,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide.none,
@@ -978,7 +993,7 @@ class OverviewTab extends StatelessWidget {
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         child: Text(AppStrings.cancel),
@@ -993,7 +1008,7 @@ class OverviewTab extends StatelessWidget {
                               .normalizeDigits(amountController.text);
                           if (clean.isEmpty) return;
                           final amount = double.tryParse(clean);
-                          if (amount == null) return;
+                          if (amount == null || amount <= 0) return;
                           final transferCat = categories.firstWhere(
                             (c) => c.name == 'Transfer',
                             orElse: () => selectedCategory,
@@ -1002,10 +1017,12 @@ class OverviewTab extends StatelessWidget {
                             Transaction(
                               id: transaction.id,
                               amount: amount,
-                              isIncome: transactionType == 'income',
+                              isIncome: isTransfer
+                                  ? transaction.isIncome
+                                  : transactionType == 'income',
                               date: selectedDate,
                               accountId: selectedAccount.id,
-                              categoryId: transactionType == 'transfer'
+                              categoryId: isTransfer
                                   ? transferCat.id
                                   : selectedCategory.id,
                               note: noteController.text.trim(),
@@ -1022,7 +1039,7 @@ class OverviewTab extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         child: Text(AppStrings.saveChanges),
@@ -1135,7 +1152,7 @@ class OverviewTab extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: _isPastFinalDate
                         ? theme.colorScheme.errorContainer
-                        : theme.colorScheme.secondaryContainer.withOpacity(0.5),
+                        : theme.colorScheme.secondaryContainer.withOpacity(0.55),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
@@ -1174,6 +1191,7 @@ class OverviewTab extends StatelessWidget {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 6,
+              color: theme.colorScheme.primary,
               backgroundColor: theme.colorScheme.surfaceContainerHighest,
             ),
           ),
@@ -1190,7 +1208,7 @@ class OverviewTab extends StatelessWidget {
     Widget tile(String label, double val, IconData icon, Color color) {
       return Expanded(
         child: Material(
-          color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+          color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
           borderRadius: BorderRadius.circular(18),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1263,8 +1281,8 @@ class OverviewTab extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
             color: _currentBalance >= 0
-                ? Colors.blue.withOpacity(0.25)
-                : Colors.red.withOpacity(0.25),
+                ? theme.colorScheme.secondaryContainer.withOpacity(0.55)
+                : theme.colorScheme.errorContainer.withOpacity(0.35),
           ),
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -1308,7 +1326,6 @@ class OverviewTab extends StatelessWidget {
       );
     }
 
-    // If no initial balance or income has been configured yet, show today's spending with a helpful hint
     if (_totalAvailableFunds <= 0) {
       return InkWell(
         onTap: onNavigateToAccounts,
@@ -1316,7 +1333,7 @@ class OverviewTab extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            color: theme.colorScheme.secondaryContainer.withOpacity(0.45),
+            color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
           ),
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -1334,7 +1351,7 @@ class OverviewTab extends StatelessWidget {
                   Icon(
                     Icons.account_balance_wallet_outlined,
                     size: 20,
-                    color: theme.colorScheme.primary,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ],
               ),
@@ -1349,8 +1366,8 @@ class OverviewTab extends StatelessWidget {
               Text(
                 AppStrings.setBudgetHint,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
@@ -1369,8 +1386,8 @@ class OverviewTab extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
           color: isOverBudget
-              ? theme.colorScheme.errorContainer.withOpacity(0.3)
-              : theme.colorScheme.primaryContainer.withOpacity(0.3),
+              ? theme.colorScheme.errorContainer.withOpacity(0.35)
+              : theme.colorScheme.secondaryContainer.withOpacity(0.55),
         ),
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -1453,7 +1470,7 @@ class OverviewTab extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Material(
-            color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+            color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
             borderRadius: BorderRadius.circular(20),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1527,7 +1544,7 @@ class OverviewTab extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Material(
-            color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+            color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
             borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
