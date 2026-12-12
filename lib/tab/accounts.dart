@@ -716,6 +716,7 @@ class AccountsTab extends StatelessWidget {
 
   void _showAddEditAccountDialog(BuildContext context, {Account? account}) {
     final isEditing = account != null;
+    final messenger = ScaffoldMessenger.of(context);
     final nameController = TextEditingController(text: account?.name ?? '');
     final balanceController = TextEditingController(
       text: (account != null && account.type != AccountType.savings)
@@ -978,7 +979,7 @@ class AccountsTab extends StatelessWidget {
                             }
                             Navigator.pop(sheetCtx);
                             if (isEditing) {
-                              ScaffoldMessenger.of(this.context).showSnackBar(
+                              messenger.showSnackBar(
                                 SnackBar(
                                   content: Text(AppStrings.accountUpdated),
                                   duration: const Duration(seconds: 2),
