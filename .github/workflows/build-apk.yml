@@ -33,6 +33,48 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Bundle Cairo & Outfit Fonts (matching UI Preview)
+        run: |
+          mkdir -p assets/fonts
+          python3 - << 'PYEOF'
+          import os, re, urllib.request
+
+          def download_google_font(family_query, out_map):
+              req = urllib.request.Request(
+                  f"https://fonts.googleapis.com/css?family={family_query}",
+                  headers={"User-Agent": "Mozilla/5.0 (Linux; U; Android 2.2; en-us)"}
+              )
+              css = urllib.request.urlopen(req, timeout=25).read().decode("utf-8")
+              for block in css.split("@font-face"):
+                  w = re.search(r"font-weight:\s*(\d+)", block)
+                  u = re.search(r"url\((https://[^)]+\.ttf)\)", block)
+                  if w and u and w.group(1) in out_map:
+                      target = out_map[w.group(1)]
+                      if not os.path.exists(target):
+                          urllib.request.urlretrieve(u.group(1), target)
+                          print("Downloaded", target)
+
+          download_google_font("Cairo:400,600,700,800", {
+              "400": "assets/fonts/Cairo-Regular.ttf",
+              "600": "assets/fonts/Cairo-SemiBold.ttf",
+              "700": "assets/fonts/Cairo-Bold.ttf",
+              "800": "assets/fonts/Cairo-ExtraBold.ttf",
+          })
+          download_google_font("Outfit:400,600,700", {
+              "400": "assets/fonts/Outfit-Regular.ttf",
+              "600": "assets/fonts/Outfit-SemiBold.ttf",
+              "700": "assets/fonts/Outfit-Bold.ttf",
+          })
+
+          fallback_cairo = "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf"
+          for fname in ["Cairo-Regular.ttf", "Cairo-SemiBold.ttf", "Cairo-Bold.ttf", "Cairo-ExtraBold.ttf"]:
+              path = os.path.join("assets/fonts", fname)
+              if not os.path.exists(path) or os.path.getsize(path) < 10000:
+                  urllib.request.urlretrieve(fallback_cairo, path)
+                  print("Fallback downloaded", path)
+          PYEOF
+          ls -lh assets/fonts/
+
       - name: Auto-Generate Android Project (if missing)
         run: |
           if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
