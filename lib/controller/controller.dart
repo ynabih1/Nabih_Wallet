@@ -8,7 +8,6 @@ import 'package:wallet/constants/app_strings.dart';
 import 'package:wallet/helper/icon.dart';
 import 'package:wallet/home.dart';
 import 'package:wallet/model.dart';
-import 'package:wallet/onboarding.dart';
 import 'package:wallet/widgets/home_widget_helper.dart';
 
 class AppController extends StatefulWidget {
@@ -19,7 +18,6 @@ class AppController extends StatefulWidget {
 }
 
 class _AppControllerState extends State<AppController> {
-  bool _isOnboarded = false;
   String _currency = 'EGP';
   String _currencySymbol = 'ج.م';
   double _totalBudget = 0;
@@ -67,17 +65,21 @@ class _AppControllerState extends State<AppController> {
 
   Future<void> _loadData() async {
     final prefs = await SharedPreferences.getInstance();
+    bool needsInitialSave = false;
 
-    final isOnboarded = prefs.getBool('isOnboarded') ?? false;
     final savedCurrency = prefs.getString('currency') ?? 'EGP';
     final savedSymbol = prefs.getString('currencySymbol') ?? 'ج.م';
     final biometricEnabled = prefs.getBool('biometric_enabled') ?? false;
     final hashedPin = prefs.getString('auth_pin_hash');
 
     final dateString = prefs.getString('finalDate');
-    final finalDate = dateString != null
-        ? DateTime.parse(dateString)
-        : DateTime.now().add(const Duration(days: 30));
+    DateTime finalDate;
+    if (dateString != null) {
+      finalDate = DateTime.parse(dateString);
+    } else {
+      finalDate = DateTime.now().add(const Duration(days: 30));
+      needsInitialSave = true;
+    }
 
     List<Transaction> transactions = [];
     final transactionsJson = prefs.getString('transactions');
@@ -92,13 +94,12 @@ class _AppControllerState extends State<AppController> {
       final List<dynamic> decoded = json.decode(accountsJson);
       accounts = decoded.map((e) => Account.fromJson(e)).toList();
     }
-    if (isOnboarded && accounts.isEmpty) {
+    if (accounts.isEmpty) {
       accounts = [_defaultAccount()];
+      needsInitialSave = true;
     }
 
-    final savedBudget = accounts.isNotEmpty
-        ? _computeTotalBudget(accounts)
-        : (prefs.getDouble('totalBudget') ?? 0);
+    final savedBudget = _computeTotalBudget(accounts);
 
     List<Category> categories;
     final categoriesJson = prefs.getString('categories');
@@ -119,6 +120,7 @@ class _AppControllerState extends State<AppController> {
       }
     } else {
       categories = _getDefaultCategories();
+      needsInitialSave = true;
     }
 
     List<Debt> debts = [];
@@ -138,7 +140,6 @@ class _AppControllerState extends State<AppController> {
     }
 
     setState(() {
-      _isOnboarded = isOnboarded;
       _currency = savedCurrency;
       _currencySymbol = savedSymbol;
       _totalBudget = savedBudget;
@@ -153,31 +154,15 @@ class _AppControllerState extends State<AppController> {
       _isLoading = false;
     });
 
-    if (_biometricEnabled && _isOnboarded) {
+    if (needsInitialSave) {
+      await _saveData();
+    }
+
+    if (_biometricEnabled) {
       _authenticateUser();
     } else {
       setState(() => _isAuthenticated = true);
     }
-  }
-
-  void _completeOnboarding(
-    String currency,
-    String symbol,
-    double budget,
-    DateTime finalDate,
-    List<Account> accounts,
-  ) {
-    final finalAccounts = accounts.isNotEmpty ? accounts : [_defaultAccount()];
-    setState(() {
-      _isOnboarded = true;
-      _currency = currency;
-      _currencySymbol = symbol;
-      _accounts = finalAccounts;
-      _totalBudget = _computeTotalBudget(finalAccounts);
-      _finalDate = finalDate;
-      _isAuthenticated = true;
-    });
-    _saveData();
   }
 
   String _hashPin(String pin) {
@@ -374,7 +359,6 @@ class _AppControllerState extends State<AppController> {
   Future<void> _saveData() async {
     final prefs = await SharedPreferences.getInstance();
 
-    await prefs.setBool('isOnboarded', _isOnboarded);
     await prefs.setString('currency', _currency);
     await prefs.setString('currencySymbol', _currencySymbol);
     await prefs.setDouble('totalBudget', _totalBudget);
@@ -384,7 +368,7 @@ class _AppControllerState extends State<AppController> {
       await prefs.setString('auth_pin_hash', _hashedPin!);
     }
 
-    if (_isOnboarded && _accounts.isNotEmpty) {
+    if (_accounts.isNotEmpty) {
       final currentBalance =
           _totalBudget +
           _transactions.fold<double>(0.0, (sum, t) {
@@ -585,23 +569,22 @@ class _AppControllerState extends State<AppController> {
     final prefs = await SharedPreferences.getInstance();
     final savedLang = prefs.getString('language_code');
     final savedTheme = prefs.getInt('theme_mode');
-    final savedDynamic = prefs.getBool('use_dynamic_color');
+    final savedDynamic = prefs.getBool('use_dynamic_color_v2');
 
     await prefs.clear();
     if (savedLang != null) await prefs.setString('language_code', savedLang);
     if (savedTheme != null) await prefs.setInt('theme_mode', savedTheme);
     if (savedDynamic != null) {
-      await prefs.setBool('use_dynamic_color', savedDynamic);
+      await prefs.setBool('use_dynamic_color_v2', savedDynamic);
     }
 
     setState(() {
-      _isOnboarded = false;
       _currency = 'EGP';
       _currencySymbol = 'ج.م';
       _totalBudget = 0;
       _finalDate = DateTime.now().add(const Duration(days: 30));
       _transactions = [];
-      _accounts = [];
+      _accounts = [_defaultAccount()];
       _categories = _getDefaultCategories();
       _debts = [];
       _debtTransactions = [];
@@ -610,6 +593,7 @@ class _AppControllerState extends State<AppController> {
       _isPinFallback = false;
       _isAuthenticated = true;
     });
+    await _saveData();
   }
 
   Future<String> _exportData() async {
@@ -774,7 +758,6 @@ class _AppControllerState extends State<AppController> {
         }
 
         setState(() {
-          _isOnboarded = true;
           _currency = 'EGP';
           _currencySymbol = 'ج.م';
           _accounts = [defaultAcc];
@@ -790,7 +773,6 @@ class _AppControllerState extends State<AppController> {
       }
 
       setState(() {
-        _isOnboarded = true;
         _currency = data['currency'] ?? _currency;
         _currencySymbol = data['currencySymbol'] ?? _currencySymbol;
         _biometricEnabled = data['biometricEnabled'] ?? false;
@@ -859,10 +841,6 @@ class _AppControllerState extends State<AppController> {
 
     if (_isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
-    if (!_isOnboarded) {
-      return OnboardingFlow(onComplete: _completeOnboarding);
     }
 
     if (_biometricEnabled && _isPinFallback) {
