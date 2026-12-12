@@ -22,6 +22,7 @@ class HomeScreen extends StatefulWidget {
   final List<DebtTransaction> debtTransactions;
   final Function(Transaction) onAddTransaction;
   final Function(Account) onAddAccount;
+  final Function(Account) onUpdateAccount;
   final Function(String) onDeleteTransaction;
   final Function(String) onDeleteAccount;
   final Function(Transaction) onUpdateTransaction;
@@ -56,6 +57,7 @@ class HomeScreen extends StatefulWidget {
     required this.debtTransactions,
     required this.onAddTransaction,
     required this.onAddAccount,
+    required this.onUpdateAccount,
     required this.onDeleteTransaction,
     required this.onDeleteAccount,
     required this.onUpdateTransaction,
@@ -278,8 +280,18 @@ class _HomeScreenState extends State<HomeScreen> {
             content: Text(
               AppStrings.format(AppStrings.overdraftWarning, [
                 accountName,
-                '${available.toStringAsFixed(0)} ${widget.currencySymbol}',
-                '${requested.toStringAsFixed(0)} ${widget.currencySymbol}',
+                AppStrings.formatCurrency(
+                  ctx,
+                  available,
+                  widget.currency,
+                  widget.currencySymbol,
+                ),
+                AppStrings.formatCurrency(
+                  ctx,
+                  requested,
+                  widget.currency,
+                  widget.currencySymbol,
+                ),
               ]),
             ),
             actions: [
@@ -377,6 +389,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 transactions: widget.transactions,
                 accounts: widget.accounts,
                 onAddAccount: widget.onAddAccount,
+                onUpdateAccount: widget.onUpdateAccount,
                 onDeleteAccount: widget.onDeleteAccount,
                 onReorderAccounts: widget.onReorderAccounts,
               ),
@@ -442,6 +455,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final amountController = TextEditingController();
     final noteController = TextEditingController();
+    final displaySymbol = AppStrings.localizedCurrencySymbol(
+      context,
+      widget.currency,
+      widget.currencySymbol,
+    );
 
     String transactionType = 'expense';
     Account selectedAccount = widget.accounts.first;
@@ -561,7 +579,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: theme.colorScheme.onSurfaceVariant
                                     .withOpacity(0.3),
                               ),
-                              prefixText: '${widget.currencySymbol} ',
+                              prefixText: '$displaySymbol ',
                               prefixStyle: theme.textTheme.displaySmall
                                   ?.copyWith(
                                     fontWeight: FontWeight.bold,
