@@ -18,12 +18,13 @@ class AppController extends StatefulWidget {
 }
 
 class _AppControllerState extends State<AppController> {
+  static const String _defaultAccountId = 'default_wallet';
+
   String _currency = 'EGP';
   String _currencySymbol = 'ج.م';
   double _totalBudget = 0;
   DateTime _finalDate = DateTime.now().add(const Duration(days: 30));
   List<Transaction> _transactions = [];
-  List<Account> _accounts = [];
   List<Category> _categories = [];
   List<Debt> _debts = [];
   List<DebtTransaction> _debtTransactions = [];
@@ -48,20 +49,14 @@ class _AppControllerState extends State<AppController> {
     _loadData();
   }
 
-  Account _defaultAccount() => Account(
-    id: 'default_wallet',
+  Account _buildBudgetAccount(double budget) => Account(
+    id: _defaultAccountId,
     name: 'Wallet',
     type: AccountType.wallet,
-    initialBalance: 0,
+    initialBalance: budget,
     icon: Icons.account_balance_wallet,
     color: Colors.teal,
   );
-
-  double _computeTotalBudget(List<Account> accounts) {
-    return accounts
-        .where((a) => a.type != AccountType.savings)
-        .fold(0.0, (sum, a) => sum + a.initialBalance);
-  }
 
   Future<void> _loadData() async {
     final prefs = await SharedPreferences.getInstance();
@@ -88,36 +83,23 @@ class _AppControllerState extends State<AppController> {
       transactions = decoded.map((e) => Transaction.fromJson(e)).toList();
     }
 
-    List<Account> accounts = [];
+    double savedBudget = prefs.getDouble('totalBudget') ?? 0;
     final accountsJson = prefs.getString('accounts');
-    if (accountsJson != null) {
+    if (savedBudget == 0 && accountsJson != null) {
       final List<dynamic> decoded = json.decode(accountsJson);
-      accounts = decoded.map((e) => Account.fromJson(e)).toList();
+      final parsedAccounts = decoded.map((e) => Account.fromJson(e)).toList();
+      if (parsedAccounts.isNotEmpty) {
+        savedBudget = parsedAccounts
+            .where((a) => a.type != AccountType.savings)
+            .fold(0.0, (sum, a) => sum + a.initialBalance);
+      }
     }
-    if (accounts.isEmpty) {
-      accounts = [_defaultAccount()];
-      needsInitialSave = true;
-    }
-
-    final savedBudget = _computeTotalBudget(accounts);
 
     List<Category> categories;
     final categoriesJson = prefs.getString('categories');
     if (categoriesJson != null) {
       final List<dynamic> decoded = json.decode(categoriesJson);
       categories = decoded.map((e) => Category.fromJson(e)).toList();
-      if (!categories.any((c) => c.name == 'Transfer')) {
-        categories.add(
-          Category(
-            id: '10',
-            name: 'Transfer',
-            icon: Icons.swap_horiz,
-            color: Colors.blueGrey,
-            isExpense: true,
-            isDeletable: false,
-          ),
-        );
-      }
     } else {
       categories = _getDefaultCategories();
       needsInitialSave = true;
@@ -145,7 +127,6 @@ class _AppControllerState extends State<AppController> {
       _totalBudget = savedBudget;
       _finalDate = finalDate;
       _transactions = transactions;
-      _accounts = accounts;
       _categories = categories;
       _debts = debts;
       _debtTransactions = debtTransactions;
@@ -339,14 +320,6 @@ class _AppControllerState extends State<AppController> {
         isExpense: false,
       ),
       Category(
-        id: '10',
-        name: 'Transfer',
-        icon: Icons.swap_horiz,
-        color: Colors.blueGrey,
-        isExpense: true,
-        isDeletable: false,
-      ),
-      Category(
         id: '11',
         name: 'Other',
         icon: Icons.more_horiz,
@@ -354,6 +327,11 @@ class _AppControllerState extends State<AppController> {
         isExpense: false,
       ),
     ];
+  }
+
+  bool _isTransferCategory(String categoryId) {
+    final cat = _categories.where((c) => c.id == categoryId).firstOrNull;
+    return cat != null && cat.name.toLowerCase() == 'transfer';
   }
 
   Future<void> _saveData() async {
@@ -368,23 +346,17 @@ class _AppControllerState extends State<AppController> {
       await prefs.setString('auth_pin_hash', _hashedPin!);
     }
 
-    if (_accounts.isNotEmpty) {
-      final currentBalance =
-          _totalBudget +
-          _transactions.fold<double>(0.0, (sum, t) {
-            final account = _accounts.firstWhere(
-              (a) => a.id == t.accountId,
-              orElse: () => _accounts.first,
-            );
-            if (account.type == AccountType.savings && !t.isIncome) return sum;
-            return sum + (t.isIncome ? t.amount : -t.amount);
-          });
+    final currentBalance =
+        _totalBudget +
+        _transactions.fold<double>(0.0, (sum, t) {
+          if (_isTransferCategory(t.categoryId)) return sum;
+          return sum + (t.isIncome ? t.amount : -t.amount);
+        });
 
-      await HomeWidgetHelper.updateBalance(
-        balance: currentBalance,
-        currencySymbol: _currencySymbol,
-      );
-    }
+    await HomeWidgetHelper.updateBalance(
+      balance: currentBalance,
+      currencySymbol: _currencySymbol,
+    );
 
     await prefs.setString(
       'transactions',
@@ -392,7 +364,7 @@ class _AppControllerState extends State<AppController> {
     );
     await prefs.setString(
       'accounts',
-      json.encode(_accounts.map((e) => e.toJson()).toList()),
+      json.encode([_buildBudgetAccount(_totalBudget).toJson()]),
     );
     await prefs.setString(
       'categories',
@@ -422,37 +394,6 @@ class _AppControllerState extends State<AppController> {
 
   void _addTransaction(Transaction transaction) {
     setState(() => _transactions.add(transaction));
-    _saveData();
-  }
-
-  void _addAccount(Account account) {
-    setState(() {
-      _accounts.add(account);
-      _totalBudget = _computeTotalBudget(_accounts);
-    });
-    _saveData();
-  }
-
-  void _updateAccount(Account updatedAccount) {
-    setState(() {
-      final index = _accounts.indexWhere((a) => a.id == updatedAccount.id);
-      if (index != -1) {
-        _accounts[index] = updatedAccount;
-        _totalBudget = _computeTotalBudget(_accounts);
-      }
-    });
-    _saveData();
-  }
-
-  void _deleteAccount(String accountId) {
-    setState(() {
-      _accounts.removeWhere((a) => a.id == accountId);
-      _transactions.removeWhere((t) => t.accountId == accountId);
-      if (_accounts.isEmpty) {
-        _accounts.add(_defaultAccount());
-      }
-      _totalBudget = _computeTotalBudget(_accounts);
-    });
     _saveData();
   }
 
@@ -494,11 +435,8 @@ class _AppControllerState extends State<AppController> {
     _saveData();
   }
 
-  void _reorderAccounts(int oldIndex, int newIndex) {
-    setState(() {
-      final item = _accounts.removeAt(oldIndex);
-      _accounts.insert(newIndex, item);
-    });
+  void _updateTotalBudget(double newBudget) {
+    setState(() => _totalBudget = newBudget);
     _saveData();
   }
 
@@ -527,11 +465,9 @@ class _AppControllerState extends State<AppController> {
     setState(() {
       _debtTransactions.add(debtTx);
 
-      if (debtTx.isPayment &&
-          debtTx.accountId != null &&
-          _accounts.any((a) => a.id == debtTx.accountId)) {
+      if (debtTx.isPayment && debtTx.accountId != null) {
         final expenseCategory = _categories.firstWhere(
-          (c) => c.isExpense && c.name != 'Transfer',
+          (c) => c.isExpense && c.name.toLowerCase() != 'transfer',
           orElse: () => _categories.first,
         );
         final notePrefix = debtName != null
@@ -547,7 +483,7 @@ class _AppControllerState extends State<AppController> {
             amount: debtTx.amount,
             isIncome: false,
             date: debtTx.date,
-            accountId: debtTx.accountId!,
+            accountId: _defaultAccountId,
             categoryId: expenseCategory.id,
             note: fullNote,
           ),
@@ -584,7 +520,6 @@ class _AppControllerState extends State<AppController> {
       _totalBudget = 0;
       _finalDate = DateTime.now().add(const Duration(days: 30));
       _transactions = [];
-      _accounts = [_defaultAccount()];
       _categories = _getDefaultCategories();
       _debts = [];
       _debtTransactions = [];
@@ -607,7 +542,7 @@ class _AppControllerState extends State<AppController> {
       'finalDate': _finalDate.toIso8601String(),
       'biometricEnabled': _biometricEnabled,
       'transactions': _transactions.map((e) => e.toJson()).toList(),
-      'accounts': _accounts.map((e) => e.toJson()).toList(),
+      'accounts': [_buildBudgetAccount(_totalBudget).toJson()],
       'categories': _categories.map((e) => e.toJson()).toList(),
       'debts': _debts.map((e) => e.toJson()).toList(),
       'debtTransactions': _debtTransactions.map((e) => e.toJson()).toList(),
@@ -659,10 +594,6 @@ class _AppControllerState extends State<AppController> {
       final data = json.decode(jsonString) as Map<String, dynamic>;
 
       if (data['schemaVersion'] != null) {
-        final defaultAcc = _accounts.isNotEmpty
-            ? _accounts.first
-            : _defaultAccount();
-
         final importedCategories = <Category>[];
         if (data['categories'] is List) {
           for (final item in data['categories'] as List) {
@@ -682,18 +613,6 @@ class _AppControllerState extends State<AppController> {
             );
           }
         }
-        if (!importedCategories.any((c) => c.name == 'Transfer')) {
-          importedCategories.add(
-            Category(
-              id: 'transfer_default',
-              name: 'Transfer',
-              icon: Icons.swap_horiz,
-              color: Colors.blueGrey,
-              isExpense: true,
-              isDeletable: false,
-            ),
-          );
-        }
 
         final importedTransactions = <Transaction>[];
         if (data['transactions'] is List) {
@@ -710,7 +629,7 @@ class _AppControllerState extends State<AppController> {
                 date: ts != null
                     ? DateTime.fromMillisecondsSinceEpoch(ts)
                     : DateTime.now(),
-                accountId: defaultAcc.id,
+                accountId: _defaultAccountId,
                 categoryId: map['categoryId'].toString(),
                 note: map['note']?.toString() ?? '',
               ),
@@ -760,8 +679,6 @@ class _AppControllerState extends State<AppController> {
         setState(() {
           _currency = 'EGP';
           _currencySymbol = 'ج.م';
-          _accounts = [defaultAcc];
-          _totalBudget = _computeTotalBudget(_accounts);
           if (importedCategories.isNotEmpty) _categories = importedCategories;
           _transactions = importedTransactions;
           _debts = importedDebts;
@@ -786,28 +703,19 @@ class _AppControllerState extends State<AppController> {
           _categories = categoriesJson
               .map((e) => Category.fromJson(e))
               .toList();
-          if (!_categories.any((c) => c.name == 'Transfer')) {
-            _categories.add(
-              Category(
-                id: '10',
-                name: 'Transfer',
-                icon: Icons.swap_horiz,
-                color: Colors.blueGrey,
-                isExpense: true,
-                isDeletable: false,
-              ),
-            );
-          }
         }
 
+        double importedBudget = (data['totalBudget'] as num? ?? 0).toDouble();
         if (data['accounts'] != null) {
           final List<dynamic> accountsJson = data['accounts'];
-          _accounts = accountsJson.map((e) => Account.fromJson(e)).toList();
+          final parsedAccounts = accountsJson
+              .map((e) => Account.fromJson(e))
+              .toList();
+          if (parsedAccounts.isNotEmpty) {
+            importedBudget = _computeTotalBudget(parsedAccounts);
+          }
         }
-        if (_accounts.isEmpty) {
-          _accounts = [_defaultAccount()];
-        }
-        _totalBudget = _computeTotalBudget(_accounts);
+        _totalBudget = importedBudget;
 
         if (data['transactions'] != null) {
           final List<dynamic> transactionsJson = data['transactions'];
@@ -920,15 +828,11 @@ class _AppControllerState extends State<AppController> {
       totalBudget: _totalBudget,
       finalDate: _finalDate,
       transactions: _transactions,
-      accounts: _accounts,
       categories: _categories,
       debts: _debts,
       debtTransactions: _debtTransactions,
       onAddTransaction: _addTransaction,
-      onAddAccount: _addAccount,
-      onUpdateAccount: _updateAccount,
       onDeleteTransaction: _deleteTransaction,
-      onDeleteAccount: _deleteAccount,
       onUpdateTransaction: _updateTransaction,
       onAddCategory: _addCategory,
       onUpdateCategory: _updateCategory,
@@ -939,6 +843,7 @@ class _AppControllerState extends State<AppController> {
       onAddDebtTransaction: _addDebtTransaction,
       onDeleteDebtTransaction: _deleteDebtTransaction,
       onUpdateFinalDate: _updateFinalDate,
+      onUpdateBudget: _updateTotalBudget,
       onReset: _resetApp,
       onExportData: _exportData,
       onImportData: _importData,
@@ -946,7 +851,6 @@ class _AppControllerState extends State<AppController> {
       onBiometricChanged: _saveBiometricPreference,
       debugCurrentDate: _debugCurrentDate,
       onDebugDateChange: _handleDebugDateChange,
-      onReorderAccounts: _reorderAccounts,
     );
   }
 }
