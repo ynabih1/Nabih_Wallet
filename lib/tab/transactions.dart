@@ -169,7 +169,7 @@ class TransactionsTabState extends State<TransactionsTab> {
         .toList();
   }
 
-  Map<String, _CategoryAggregate> _buildCategoryBreakdown(
+  Map<String, _CategoryAggregate> _computeCategoryBreakdown(
     List<Transaction> scopedTransactions,
   ) {
     final map = <String, _CategoryAggregate>{};
@@ -577,7 +577,7 @@ class TransactionsTabState extends State<TransactionsTab> {
             .fold(0.0, (s, t) => s + t.amount);
         final net = income - spent;
 
-        final breakdown = _buildCategoryBreakdown(scopedTransactions);
+        final breakdown = _computeCategoryBreakdown(scopedTransactions);
         final currentMonthName = _monthNameOnly(context, now.month);
         final currentMonthLabel = _formatMonthLabel(
           context,
