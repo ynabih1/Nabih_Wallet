@@ -27,17 +27,21 @@ class AppLocalizations {
       'editAccount': 'Edit Account',
       'accountUpdated': 'Account updated',
 
-      // Transactions & PDF
+      // Transactions & Analytics & PDF
       'transactions': 'Transactions',
-      'totalTransactions': '{} total',
       'noTransactionsInPeriod': 'No transactions in this period',
+      'noTransactionsInMonth': 'No transactions in {}',
+      'noExpensesInPeriod': 'No expenses in this period',
       'unknownCategory': 'Unknown Category',
-      'week': 'Week',
-      'month': 'Month',
+      'thisMonth': 'This Month',
       'allTime': 'All Time',
       'spent': 'Spent',
       'expenses': 'Expenses',
-      'weeklyTrend': 'Weekly Trend',
+      'totalSpent': 'Total Spent',
+      'totalIncome': 'Total Income',
+      'totalRemaining': 'Total Remaining',
+      'remainingFor': 'Remaining for {}',
+      'monthsHistory': 'Months History',
       'topCategories': 'Top Categories',
       'editTransaction': 'Edit Transaction',
       'deleteTransaction': 'Delete Transaction',
@@ -55,13 +59,9 @@ class AppLocalizations {
       'saveChanges': 'Save Changes',
       'transfer': 'Transfer',
       'totalCount': '{} total',
-      'transactionCount': '{} Transaction{}',
       'exportPdf': 'Export PDF',
-      'exportExpenseReport': 'Export Expense Report',
-      'exportScope': 'Report Scope',
-      'selectedMonth': 'Selected Month',
-      'allMonths': 'All Months',
-      'selectMonth': 'Select Month',
+      'exportReportFor': 'Export {} Report',
+      'allMonthsReport': 'All Months Report',
       'sharePdf': 'Share PDF',
       'savePdf': 'Save PDF',
       'pdfExportedSuccess': 'PDF report ready to share',
@@ -74,7 +74,6 @@ class AppLocalizations {
       'noAccountsYet': 'No accounts yet',
       'addFirstAccount': 'Add your first account to start tracking',
       'totalNetWorth': 'Total Net Worth',
-      'acrossAccounts': 'across {} account{}',
       'addAccount': 'Add Account',
       'deleteAccount': 'Delete Account',
       'deleteAccountQuestion': 'Delete Account?',
@@ -82,7 +81,6 @@ class AppLocalizations {
       'deleteAccountWithTransactionsWarning':
           'This account has {} transaction{}. Deleting this account will also delete all associated transactions.',
       'mustHaveOneAccount': 'You must have at least one account',
-      'cannotDeleteLastAccount': 'Cannot delete last account',
       'accountDeleted': 'Account deleted',
       'accountAndTransactionsDeleted': 'Account and {} transaction{} deleted',
       'accountName': 'Account Name',
@@ -109,9 +107,7 @@ class AppLocalizations {
       'debtAndPaymentsDeleted': 'Debt and {} record(s) deleted',
       'debtName': 'Debt Name',
       'debtType': 'Debt Type',
-      'payments': 'Payments',
       'paid': 'Paid',
-      'added': 'Added',
       'paymentCount': '{} Record(s)',
       'recordPayment': 'Record Payment',
       'addToDebt': 'Add Amount',
@@ -136,19 +132,17 @@ class AppLocalizations {
 
       // Overview
       'overview': 'Overview',
-      'balanceTrend': 'Balance Trend',
       'viewAll': 'View All',
-      'daysLeft': '{} days left',
       'ofBudget': 'of {} budget',
       'todaysBudgetRemaining': 'Today\'s Budget Remaining',
-      'spendingByCategory': 'Spending by Category',
       'budgetBreakdown': 'Budget Breakdown',
       'baseDailyAllowance': 'Base Daily Allowance',
       'rolloverFromPreviousDays': 'Rollover from Previous Days',
       'todaysIncome': 'Today\'s Income',
       'todaysSpending': 'Today\'s Spending',
       'remainingBudget': 'Remaining Budget',
-      'setBudgetHint': 'Set an initial balance in Accounts to track your daily budget',
+      'setBudgetHint':
+          'Set an initial balance in Accounts to track your daily budget',
       'howItWorks': 'How it works',
       'budgetExplanationText':
           'Your base daily allowance is calculated from your remaining balance divided by days left.\n\n'
@@ -156,7 +150,6 @@ class AppLocalizations {
           'If you overspend, your rollover resets to zero, but your base allowance adjusts automatically based on your new balance.\n\n'
           'Today\'s income immediately increases your available budget for today.\n\n'
           'Transfers between accounts don\'t affect your budget.',
-      'gotIt': 'Got it',
       'ended': 'Ended',
 
       // Home & Navigation
@@ -231,14 +224,10 @@ class AppLocalizations {
       'addCategory': 'Add Category',
       'editCategory': 'Edit Category',
       'categoryName': 'Category Name',
-      'type': 'Type',
       'expense': 'Expense',
       'income': 'Income',
       'icon': 'Icon',
       'color': 'Color',
-      'preview': 'Preview',
-      'defaultCategory': 'Default category',
-      'customCategory': 'Custom category',
       'deleteCategory': 'Delete Category?',
       'deleteCategoryConfirm':
           'Are you sure you want to delete "{}"?\n\nTransactions with this category will not be deleted, but will need to be recategorized.',
@@ -252,7 +241,6 @@ class AppLocalizations {
       'update': 'Update',
       'edit': 'Edit',
       'delete': 'Delete',
-      'save': 'Save',
 
       // Data Management
       'dataManagement': 'Data Management',
@@ -292,8 +280,6 @@ class AppLocalizations {
       'selected': 'Selected',
       'chooseDate': 'Choose Date',
       'confirm': 'Confirm',
-      'day': 'day',
-      'days': 'days',
       'finalBalance': 'Final Balance',
       'startingBudget': 'Starting Budget',
       'periodSummary': 'Period Summary',
@@ -317,17 +303,21 @@ class AppLocalizations {
       'editAccount': 'تعديل الحساب',
       'accountUpdated': 'تم تحديث الحساب',
 
-      // Transactions & PDF
+      // Transactions & Analytics & PDF
       'transactions': 'المعاملات',
-      'totalTransactions': 'الإجمالي {}',
       'noTransactionsInPeriod': 'لا توجد معاملات في هذه الفترة',
+      'noTransactionsInMonth': 'لا توجد معاملات في {}',
+      'noExpensesInPeriod': 'لا توجد مصروفات في هذه الفترة',
       'unknownCategory': 'فئة غير معروفة',
-      'week': 'أسبوع',
-      'month': 'شهر',
+      'thisMonth': 'هذا الشهر',
       'allTime': 'الكل',
       'spent': 'المصروف',
       'expenses': 'المصروفات',
-      'weeklyTrend': 'الاتجاه الأسبوعي',
+      'totalSpent': 'إجمالي المصروف',
+      'totalIncome': 'إجمالي الدخل',
+      'totalRemaining': 'إجمالي المتبقي',
+      'remainingFor': 'المتبقي لشهر {}',
+      'monthsHistory': 'سجل الشهور',
       'topCategories': 'أعلى الفئات',
       'editTransaction': 'تعديل المعاملة',
       'deleteTransaction': 'حذف المعاملة',
@@ -344,13 +334,9 @@ class AppLocalizations {
       'saveChanges': 'حفظ التغييرات',
       'transfer': 'تحويل',
       'totalCount': 'الإجمالي {}',
-      'transactionCount': '{} معاملة',
       'exportPdf': 'تصدير PDF',
-      'exportExpenseReport': 'تصدير تقرير المصروفات',
-      'exportScope': 'نطاق التقرير',
-      'selectedMonth': 'شهر محدد',
-      'allMonths': 'جميع الشهور',
-      'selectMonth': 'اختر الشهر',
+      'exportReportFor': 'تصدير تقرير {}',
+      'allMonthsReport': 'تقرير جميع الشهور',
       'sharePdf': 'مشاركة PDF',
       'savePdf': 'حفظ PDF',
       'pdfExportedSuccess': 'تم تجهيز تقرير PDF للمشاركة',
@@ -363,7 +349,6 @@ class AppLocalizations {
       'noAccountsYet': 'لا توجد حسابات بعد',
       'addFirstAccount': 'أضف حسابك الأول للبدء في التتبع',
       'totalNetWorth': 'إجمالي الرصيد الصافي',
-      'acrossAccounts': 'عبر {} حساب',
       'addAccount': 'إضافة حساب',
       'deleteAccount': 'حذف الحساب',
       'deleteAccountQuestion': 'حذف الحساب؟',
@@ -371,7 +356,6 @@ class AppLocalizations {
       'deleteAccountWithTransactionsWarning':
           'يحتوي هذا الحساب على {} معاملة. حذف هذا الحساب سيحذف جميع المعاملات المرتبطة به أيضاً.',
       'mustHaveOneAccount': 'يجب أن يكون لديك حساب واحد على الأقل',
-      'cannotDeleteLastAccount': 'لا يمكن حذف آخر حساب',
       'accountDeleted': 'تم حذف الحساب',
       'accountAndTransactionsDeleted': 'تم حذف الحساب و {} معاملة',
       'accountName': 'اسم الحساب',
@@ -398,9 +382,7 @@ class AppLocalizations {
       'debtAndPaymentsDeleted': 'تم حذف الدين و {} سجل',
       'debtName': 'اسم الدين',
       'debtType': 'نوع الدين',
-      'payments': 'الدفعات',
       'paid': 'المدفوع',
-      'added': 'المضاف',
       'paymentCount': '{} دفعة',
       'recordPayment': 'تسديد دفعة',
       'addToDebt': 'زيادة الدين',
@@ -425,19 +407,17 @@ class AppLocalizations {
 
       // Overview
       'overview': 'نظرة عامة',
-      'balanceTrend': 'اتجاه الرصيد',
       'viewAll': 'عرض الكل',
-      'daysLeft': 'متبقي {} يوم',
       'ofBudget': 'من ميزانية {}',
       'todaysBudgetRemaining': 'المتبقي من ميزانية اليوم',
-      'spendingByCategory': 'المصروفات حسب الفئة',
       'budgetBreakdown': 'تفاصيل الميزانية',
       'baseDailyAllowance': 'المخصص اليومي الأساسي',
       'rolloverFromPreviousDays': 'المُرحّل من الأيام السابقة',
       'todaysIncome': 'دخل اليوم',
       'todaysSpending': 'مصروفات اليوم',
       'remainingBudget': 'الميزانية المتبقية',
-      'setBudgetHint': 'عدّل الرصيد الابتدائي من تبويب الحسابات لحساب ميزانيتك اليومية',
+      'setBudgetHint':
+          'عدّل الرصيد الابتدائي من تبويب الحسابات لحساب ميزانيتك اليومية',
       'howItWorks': 'كيف يعمل؟',
       'budgetExplanationText':
           'يُحسب المخصص اليومي الأساسي بقسمة الرصيد المتبقي على عدد الأيام المتبقية.\n\n'
@@ -445,7 +425,6 @@ class AppLocalizations {
           'إذا تجاوزت الحد اليومي، يعود الفائض إلى الصفر ويتعدل المخصص الأساسي تلقائياً حسب رصيدك الجديد.\n\n'
           'دخل اليوم يرفع ميزانيتك المتاحة لليوم فوراً.\n\n'
           'التحويلات بين الحسابات لا تؤثر على ميزانيتك.',
-      'gotIt': 'فهمت',
       'ended': 'انتهت',
 
       // Home & Navigation
@@ -519,14 +498,10 @@ class AppLocalizations {
       'addCategory': 'إضافة فئة',
       'editCategory': 'تعديل الفئة',
       'categoryName': 'اسم الفئة',
-      'type': 'النوع',
       'expense': 'مصروف',
       'income': 'دخل',
       'icon': 'الأيقونة',
       'color': 'اللون',
-      'preview': 'معاينة',
-      'defaultCategory': 'فئة افتراضية',
-      'customCategory': 'فئة مخصصة',
       'deleteCategory': 'حذف الفئة؟',
       'deleteCategoryConfirm':
           'هل أنت متأكد من حذف "{}"؟\n\nلن تُحذف المعاملات المرتبطة بهذه الفئة، ولكن ستحتاج لإعادة تصنيفها.',
@@ -540,7 +515,6 @@ class AppLocalizations {
       'update': 'تحديث',
       'edit': 'تعديل',
       'delete': 'حذف',
-      'save': 'حفظ',
 
       // Data Management
       'dataManagement': 'إدارة البيانات',
@@ -580,8 +554,6 @@ class AppLocalizations {
       'selected': 'المحدد',
       'chooseDate': 'اختر التاريخ',
       'confirm': 'تأكيد',
-      'day': 'يوم',
-      'days': 'أيام',
       'finalBalance': 'الرصيد النهائي',
       'startingBudget': 'الميزانية الابتدائية',
       'periodSummary': 'ملخص الفترة',
@@ -597,14 +569,6 @@ class AppLocalizations {
     return _localizedValues[locale.languageCode]?[key] ??
         _localizedValues['en']?[key] ??
         key;
-  }
-
-  String format(String key, List<String> args) {
-    String result = translate(key);
-    for (var arg in args) {
-      result = result.replaceFirst('{}', arg);
-    }
-    return result;
   }
 }
 
