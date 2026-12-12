@@ -25,6 +25,7 @@ class AppLocalizations {
       'accountNameHint': 'e.g., My Wallet',
       'deleteAccountNameConfirm': 'Are you sure you want to delete "{}"?',
       'editAccount': 'Edit Account',
+      'accountUpdated': 'Account updated',
 
       // Transactions & PDF
       'transactions': 'Transactions',
@@ -54,7 +55,7 @@ class AppLocalizations {
       'saveChanges': 'Save Changes',
       'transfer': 'Transfer',
       'totalCount': '{} total',
-      'transactionCount': '{} Transaction',
+      'transactionCount': '{} Transaction{}',
       'exportPdf': 'Export PDF',
       'exportExpenseReport': 'Export Expense Report',
       'exportScope': 'Report Scope',
@@ -73,7 +74,7 @@ class AppLocalizations {
       'noAccountsYet': 'No accounts yet',
       'addFirstAccount': 'Add your first account to start tracking',
       'totalNetWorth': 'Total Net Worth',
-      'acrossAccounts': 'across {} account',
+      'acrossAccounts': 'across {} account{}',
       'addAccount': 'Add Account',
       'deleteAccount': 'Delete Account',
       'deleteAccountQuestion': 'Delete Account?',
@@ -147,6 +148,7 @@ class AppLocalizations {
       'todaysIncome': 'Today\'s Income',
       'todaysSpending': 'Today\'s Spending',
       'remainingBudget': 'Remaining Budget',
+      'setBudgetHint': 'Set an initial balance in Accounts to track your daily budget',
       'howItWorks': 'How it works',
       'budgetExplanationText':
           'Your base daily allowance is calculated from your remaining balance divided by days left.\n\n'
@@ -313,6 +315,7 @@ class AppLocalizations {
       'accountNameHint': 'مثال: محفظتي',
       'deleteAccountNameConfirm': 'هل أنت متأكد من حذف "{}"؟',
       'editAccount': 'تعديل الحساب',
+      'accountUpdated': 'تم تحديث الحساب',
 
       // Transactions & PDF
       'transactions': 'المعاملات',
@@ -434,6 +437,7 @@ class AppLocalizations {
       'todaysIncome': 'دخل اليوم',
       'todaysSpending': 'مصروفات اليوم',
       'remainingBudget': 'الميزانية المتبقية',
+      'setBudgetHint': 'عدّل الرصيد الابتدائي من تبويب الحسابات لحساب ميزانيتك اليومية',
       'howItWorks': 'كيف يعمل؟',
       'budgetExplanationText':
           'يُحسب المخصص اليومي الأساسي بقسمة الرصيد المتبقي على عدد الأيام المتبقية.\n\n'
