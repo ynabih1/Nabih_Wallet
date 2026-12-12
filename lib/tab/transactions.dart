@@ -14,6 +14,7 @@ class TransactionsTab extends StatefulWidget {
   final List<Category> categories;
   final Function(String) onDeleteTransaction;
   final Function(Transaction) onUpdateTransaction;
+  final VoidCallback? onAddTransactionPressed;
 
   const TransactionsTab({
     super.key,
@@ -24,15 +25,16 @@ class TransactionsTab extends StatefulWidget {
     required this.categories,
     required this.onDeleteTransaction,
     required this.onUpdateTransaction,
+    this.onAddTransactionPressed,
   });
 
   @override
-  State<TransactionsTab> createState() => _TransactionsTabState();
+  TransactionsTabState createState() => TransactionsTabState();
 }
 
-class _TransactionsTabState extends State<TransactionsTab> {
-  String _selectedPeriod = 'month';
-  late DateTime _selectedMonth;
+class TransactionsTabState extends State<TransactionsTab> {
+  String _selectedPeriod = 'this_month';
+  late final ValueNotifier<List<Transaction>> _transactionsNotifier;
 
   static const _arabicMonths = [
     'يناير',
@@ -52,17 +54,36 @@ class _TransactionsTabState extends State<TransactionsTab> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _selectedMonth = DateTime(now.year, now.month);
+    _transactionsNotifier = ValueNotifier<List<Transaction>>(
+      List<Transaction>.from(widget.transactions),
+    );
   }
 
-  void _changeMonth(int delta) {
-    setState(() {
-      _selectedMonth = DateTime(
-        _selectedMonth.year,
-        _selectedMonth.month + delta,
+  @override
+  void didUpdateWidget(covariant TransactionsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _transactionsNotifier.value = List<Transaction>.from(widget.transactions);
+  }
+
+  @override
+  void dispose() {
+    _transactionsNotifier.dispose();
+    super.dispose();
+  }
+
+  // Called from HomeScreen AppBar PDF action button
+  void exportCurrentScopePdf() {
+    if (_selectedPeriod == 'this_month') {
+      final now = DateTime.now();
+      _showPdfExportSheet(
+        context,
+        scope: PdfExportScope.selectedMonth,
+        year: now.year,
+        month: now.month,
       );
-    });
+    } else {
+      _showPdfExportSheet(context, scope: PdfExportScope.allMonths);
+    }
   }
 
   Category _getCategoryById(String categoryId) {
@@ -94,6 +115,9 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
+  bool _isTransferTransaction(Transaction transaction) =>
+      _getCategoryById(transaction.categoryId).name.toLowerCase() == 'transfer';
+
   String _formatCurrency(
     BuildContext context,
     double amount, {
@@ -108,14 +132,6 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
-  String _formatShortDate(BuildContext context, DateTime date) {
-    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
-    if (isAr) {
-      return '${date.day} ${_arabicMonths[date.month - 1]}';
-    }
-    return DateFormat('MMM d', 'en_US').format(date);
-  }
-
   String _formatFullDate(BuildContext context, DateTime date) {
     final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
     if (isAr) {
@@ -124,87 +140,222 @@ class _TransactionsTabState extends State<TransactionsTab> {
     return DateFormat('MMM d, y', 'en_US').format(date);
   }
 
-  String _formatMonthYear(BuildContext context, DateTime date) {
+  String _monthNameOnly(BuildContext context, int month) {
     final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
-    return PdfExpenseExporter.formatMonthLabel(
-      date.year,
-      date.month,
-      isArabic: isAr,
+    if (isAr) return _arabicMonths[month - 1];
+    return DateFormat('MMMM', 'en_US').format(DateTime(2026, month));
+  }
+
+  String _formatMonthLabel(BuildContext context, int year, int month) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    return PdfExpenseExporter.formatMonthLabel(year, month, isArabic: isAr);
+  }
+
+  List<Transaction> _nonTransferTransactions(List<Transaction> source) =>
+      source.where((t) => !_isTransferTransaction(t)).toList();
+
+  List<Transaction> _monthTransactions(
+    List<Transaction> source,
+    int year,
+    int month,
+  ) {
+    return source
+        .where(
+          (t) =>
+              !_isTransferTransaction(t) &&
+              t.date.year == year &&
+              t.date.month == month,
+        )
+        .toList();
+  }
+
+  Map<String, _CategoryAggregate> _buildCategoryBreakdown(
+    List<Transaction> scopedTransactions,
+  ) {
+    final map = <String, _CategoryAggregate>{};
+    for (final t in scopedTransactions.where((t) => !t.isIncome)) {
+      final existing = map[t.categoryId];
+      if (existing == null) {
+        map[t.categoryId] = _CategoryAggregate(amount: t.amount, count: 1);
+      } else {
+        map[t.categoryId] = _CategoryAggregate(
+          amount: existing.amount + t.amount,
+          count: existing.count + 1,
+        );
+      }
+    }
+    return map;
+  }
+
+  List<_MonthHistoryEntry> _buildMonthsHistory(List<Transaction> source) {
+    final grouped = <String, _MonthHistoryEntry>{};
+    for (final t in _nonTransferTransactions(source)) {
+      final key = '${t.date.year}-${t.date.month}';
+      final current = grouped[key];
+      final spentDelta = t.isIncome ? 0.0 : t.amount;
+      if (current == null) {
+        grouped[key] = _MonthHistoryEntry(
+          year: t.date.year,
+          month: t.date.month,
+          totalSpent: spentDelta,
+          transactionCount: 1,
+        );
+      } else {
+        grouped[key] = _MonthHistoryEntry(
+          year: current.year,
+          month: current.month,
+          totalSpent: current.totalSpent + spentDelta,
+          transactionCount: current.transactionCount + 1,
+        );
+      }
+    }
+    final list = grouped.values.toList()
+      ..sort((a, b) {
+        final cmpYear = b.year.compareTo(a.year);
+        return cmpYear != 0 ? cmpYear : b.month.compareTo(a.month);
+      });
+    return list;
+  }
+
+  // ── Navigation to Independent Sub-Screens ─────────────────────────────────
+
+  void _openMonthDetails(BuildContext context, int year, int month) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _MonthDetailsScreen(
+          year: year,
+          month: month,
+          monthLabel: _formatMonthLabel(context, year, month),
+          monthNameOnly: _monthNameOnly(context, month),
+          currency: widget.currency,
+          currencySymbol: widget.currencySymbol,
+          transactionsNotifier: _transactionsNotifier,
+          categories: widget.categories,
+          getCategoryById: _getCategoryById,
+          isTransferTransaction: _isTransferTransaction,
+          formatCurrency: _formatCurrency,
+          onOpenCategoryDetails: (cat, scopedLabel) => _openCategoryDetails(
+            context,
+            category: cat,
+            scopeLabel: scopedLabel,
+            year: year,
+            month: month,
+          ),
+          onOpenTypeTransactions: (isIncome, scopedLabel) =>
+              _openTypeTransactions(
+                context,
+                isIncome: isIncome,
+                scopeLabel: scopedLabel,
+                year: year,
+                month: month,
+              ),
+          onExportMonthPdf: () => _showPdfExportSheet(
+            context,
+            scope: PdfExportScope.selectedMonth,
+            year: year,
+            month: month,
+          ),
+        ),
+      ),
     );
   }
 
-  bool _isTransferTransaction(Transaction transaction) =>
-      _getCategoryById(transaction.categoryId).name.toLowerCase() == 'transfer';
-
-  List<Transaction> _getFilteredTransactions() {
-    switch (_selectedPeriod) {
-      case 'month':
-        return widget.transactions
-            .where(
-              (t) =>
-                  t.date.year == _selectedMonth.year &&
-                  t.date.month == _selectedMonth.month,
-            )
-            .toList();
-      default:
-        return widget.transactions.toList();
-    }
+  void _openCategoryDetails(
+    BuildContext context, {
+    required Category category,
+    required String scopeLabel,
+    int? year,
+    int? month,
+  }) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _CategoryDetailsScreen(
+          category: category,
+          scopeLabel: scopeLabel,
+          year: year,
+          month: month,
+          transactionsNotifier: _transactionsNotifier,
+          isTransferTransaction: _isTransferTransaction,
+          formatCurrency: _formatCurrency,
+          formatFullDate: _formatFullDate,
+          onTransactionTap: _showTransactionOptionsDialog,
+        ),
+      ),
+    );
   }
 
-  Map<String, double> _getCategoryBreakdown() {
-    final filtered = _getFilteredTransactions();
-    final breakdown = <String, double>{};
-    for (final t in filtered.where(
-      (t) => !t.isIncome && !_isTransferTransaction(t),
-    )) {
-      breakdown[t.categoryId] = (breakdown[t.categoryId] ?? 0) + t.amount;
-    }
-    return breakdown;
+  void _openTypeTransactions(
+    BuildContext context, {
+    required bool isIncome,
+    required String scopeLabel,
+    int? year,
+    int? month,
+  }) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _TypeTransactionsScreen(
+          isIncome: isIncome,
+          scopeLabel: scopeLabel,
+          year: year,
+          month: month,
+          transactionsNotifier: _transactionsNotifier,
+          getCategoryById: _getCategoryById,
+          isTransferTransaction: _isTransferTransaction,
+          formatCurrency: _formatCurrency,
+          formatFullDate: _formatFullDate,
+          onTransactionTap: _showTransactionOptionsDialog,
+        ),
+      ),
+    );
   }
 
-  double get _periodSpent => _getFilteredTransactions()
-      .where((t) => !t.isIncome && !_isTransferTransaction(t))
-      .fold(0.0, (sum, t) => sum + t.amount);
+  // ── Scoped PDF Export Sheet (Save or Share directly for active scope) ─────
 
-  double get _periodIncome => _getFilteredTransactions()
-      .where((t) => t.isIncome && !_isTransferTransaction(t))
-      .fold(0.0, (sum, t) => sum + t.amount);
-
-  double get _periodNet => _periodIncome - _periodSpent;
-
-  void _showExportPdfSheet(BuildContext context) {
-    final theme = Theme.of(context);
-    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+  void _showPdfExportSheet(
+    BuildContext hostContext, {
+    required PdfExportScope scope,
+    int? year,
+    int? month,
+  }) {
+    final theme = Theme.of(hostContext);
+    final isArabic = Localizations.localeOf(hostContext).languageCode == 'ar';
     final displaySymbol = AppStrings.localizedCurrencySymbol(
-      context,
+      hostContext,
       widget.currency,
       widget.currencySymbol,
     );
-    final availableMonths = PdfExpenseExporter.getAvailableMonths(
-      widget.transactions,
-    );
+    final messenger = ScaffoldMessenger.of(hostContext);
 
-    if (!availableMonths.any(
-      (m) => m.year == _selectedMonth.year && m.month == _selectedMonth.month,
-    )) {
-      availableMonths.insert(0, _selectedMonth);
-    }
+    final targetNow = DateTime.now();
+    final targetYear = year ?? targetNow.year;
+    final targetMonth = month ?? targetNow.month;
 
-    PdfExportScope scope = _selectedPeriod == 'all'
-        ? PdfExportScope.allMonths
-        : PdfExportScope.selectedMonth;
-    DateTime selectedPdfMonth = _selectedMonth;
+    final reportTitle = scope == PdfExportScope.selectedMonth
+        ? AppStrings.format(AppStrings.exportReportFor, [
+            PdfExpenseExporter.formatMonthLabel(
+              targetYear,
+              targetMonth,
+              isArabic: isArabic,
+            ),
+          ])
+        : AppStrings.allMonthsReport;
+
     bool isExporting = false;
 
     showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
+      context: hostContext,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (context, setModalState) {
           Future<void> runExport({required bool saveToFile}) async {
-            if (widget.transactions.isEmpty) {
-              ScaffoldMessenger.of(this.context).showSnackBar(
+            final currentList = _transactionsNotifier.value;
+            final scopedList = scope == PdfExportScope.selectedMonth
+                ? _monthTransactions(currentList, targetYear, targetMonth)
+                : _nonTransferTransactions(currentList);
+
+            if (scopedList.isEmpty) {
+              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+              messenger.showSnackBar(
                 SnackBar(content: Text(AppStrings.noExpensesToExport)),
               );
               return;
@@ -217,9 +368,9 @@ class _TransactionsTabState extends State<TransactionsTab> {
 
               if (scope == PdfExportScope.selectedMonth) {
                 final report = PdfExpenseExporter.buildMonthReport(
-                  year: selectedPdfMonth.year,
-                  month: selectedPdfMonth.month,
-                  transactions: widget.transactions,
+                  year: targetYear,
+                  month: targetMonth,
+                  transactions: currentList,
                   categories: widget.categories,
                   isArabic: isArabic,
                 );
@@ -228,12 +379,11 @@ class _TransactionsTabState extends State<TransactionsTab> {
                   currencySymbol: displaySymbol,
                   isArabic: isArabic,
                 );
-                final mm = selectedPdfMonth.month.toString().padLeft(2, '0');
-                fileName =
-                    'nabih_wallet_report_${selectedPdfMonth.year}_$mm.pdf';
+                final mm = targetMonth.toString().padLeft(2, '0');
+                fileName = 'nabih_wallet_report_${targetYear}_$mm.pdf';
               } else {
                 final reports = PdfExpenseExporter.buildAllMonthsReports(
-                  transactions: widget.transactions,
+                  transactions: currentList,
                   categories: widget.categories,
                   isArabic: isArabic,
                 );
@@ -252,8 +402,8 @@ class _TransactionsTabState extends State<TransactionsTab> {
                   fileName: fileName,
                 );
                 if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                if (mounted && saved) {
-                  ScaffoldMessenger.of(this.context).showSnackBar(
+                if (saved) {
+                  messenger.showSnackBar(
                     SnackBar(
                       content: Text(AppStrings.pdfSavedSuccess),
                       backgroundColor: Colors.green,
@@ -267,28 +417,24 @@ class _TransactionsTabState extends State<TransactionsTab> {
                   isArabic: isArabic,
                 );
                 if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                if (mounted) {
-                  ScaffoldMessenger.of(this.context).showSnackBar(
-                    SnackBar(content: Text(AppStrings.pdfExportedSuccess)),
-                  );
-                }
+                messenger.showSnackBar(
+                  SnackBar(content: Text(AppStrings.pdfExportedSuccess)),
+                );
               }
             } catch (e) {
               if (sheetCtx.mounted) {
                 setModalState(() => isExporting = false);
               }
-              if (mounted) {
-                ScaffoldMessenger.of(this.context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      AppStrings.format(AppStrings.pdfExportFailed, [
-                        e.toString(),
-                      ]),
-                    ),
-                    backgroundColor: Colors.red,
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    AppStrings.format(AppStrings.pdfExportFailed, [
+                      e.toString(),
+                    ]),
                   ),
-                );
-              }
+                  backgroundColor: Colors.red,
+                ),
+              );
             }
           }
 
@@ -335,83 +481,26 @@ class _TransactionsTabState extends State<TransactionsTab> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text(
-                            AppStrings.exportExpenseReport,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                AppStrings.exportPdf,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                reportTitle,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-                    Text(
-                      AppStrings.exportScope,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<PdfExportScope>(
-                        segments: [
-                          ButtonSegment(
-                            value: PdfExportScope.selectedMonth,
-                            label: Text(AppStrings.selectedMonth),
-                            icon: const Icon(Icons.calendar_month),
-                          ),
-                          ButtonSegment(
-                            value: PdfExportScope.allMonths,
-                            label: Text(AppStrings.allMonths),
-                            icon: const Icon(Icons.date_range),
-                          ),
-                        ],
-                        selected: {scope},
-                        onSelectionChanged: isExporting
-                            ? null
-                            : (v) => setModalState(() => scope = v.first),
-                      ),
-                    ),
-                    if (scope == PdfExportScope.selectedMonth) ...[
-                      const SizedBox(height: 18),
-                      Text(
-                        AppStrings.selectMonth,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: 44,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: availableMonths.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 8),
-                          itemBuilder: (_, idx) {
-                            final m = availableMonths[idx];
-                            final selected =
-                                m.year == selectedPdfMonth.year &&
-                                m.month == selectedPdfMonth.month;
-                            return ChoiceChip(
-                              label: Text(
-                                PdfExpenseExporter.formatMonthLabel(
-                                  m.year,
-                                  m.month,
-                                  isArabic: isArabic,
-                                ),
-                              ),
-                              selected: selected,
-                              onSelected: isExporting
-                                  ? null
-                                  : (_) => setModalState(
-                                      () => selectedPdfMonth = m,
-                                    ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 24),
                     if (isExporting)
                       const Padding(
@@ -422,11 +511,11 @@ class _TransactionsTabState extends State<TransactionsTab> {
                       Row(
                         children: [
                           Expanded(
-                            child: OutlinedButton.icon(
+                            child: FilledButton.icon(
                               onPressed: () => runExport(saveToFile: true),
                               icon: const Icon(Icons.save_alt_rounded),
                               label: Text(AppStrings.savePdf),
-                              style: OutlinedButton.styleFrom(
+                              style: FilledButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 14,
                                 ),
@@ -438,11 +527,11 @@ class _TransactionsTabState extends State<TransactionsTab> {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: FilledButton.icon(
+                            child: OutlinedButton.icon(
                               onPressed: () => runExport(saveToFile: false),
                               icon: const Icon(Icons.share_rounded),
                               label: Text(AppStrings.sharePdf),
-                              style: FilledButton.styleFrom(
+                              style: OutlinedButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 14,
                                 ),
@@ -464,172 +553,236 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
+  // ── Main Build ─────────────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     AppStrings.init(context);
     final theme = Theme.of(context);
-    final sortedTransactions = _getFilteredTransactions()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final now = DateTime.now();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      children: [
-        SegmentedButton<String>(
-          segments: [
-            ButtonSegment(
-              value: 'month',
-              label: Text(AppStrings.month),
-              icon: const Icon(Icons.calendar_month),
-            ),
-            ButtonSegment(
-              value: 'all',
-              label: Text(AppStrings.allTime),
-              icon: const Icon(Icons.calendar_today),
-            ),
-          ],
-          selected: {_selectedPeriod},
-          onSelectionChanged: (v) => setState(() => _selectedPeriod = v.first),
-        ),
-        if (_selectedPeriod == 'month') ...[
-          const SizedBox(height: 10),
-          _buildMonthNavigator(theme, context),
-        ],
-        const SizedBox(height: 10),
-        FilledButton.tonalIcon(
-          onPressed: () => _showExportPdfSheet(context),
-          icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
-          label: Text(AppStrings.exportPdf),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(double.infinity, 48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Row(
+    return ValueListenableBuilder<List<Transaction>>(
+      valueListenable: _transactionsNotifier,
+      builder: (context, allTransactions, _) {
+        final isThisMonth = _selectedPeriod == 'this_month';
+        final scopedTransactions = isThisMonth
+            ? _monthTransactions(allTransactions, now.year, now.month)
+            : _nonTransferTransactions(allTransactions);
+
+        final spent = scopedTransactions
+            .where((t) => !t.isIncome)
+            .fold(0.0, (s, t) => s + t.amount);
+        final income = scopedTransactions
+            .where((t) => t.isIncome)
+            .fold(0.0, (s, t) => s + t.amount);
+        final net = income - spent;
+
+        final breakdown = _buildCategoryBreakdown(scopedTransactions);
+        final currentMonthName = _monthNameOnly(context, now.month);
+        final currentMonthLabel = _formatMonthLabel(
+          context,
+          now.year,
+          now.month,
+        );
+        final scopeLabel = isThisMonth ? currentMonthLabel : AppStrings.allTime;
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           children: [
-            Expanded(
-              child: _buildStatCard(
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                  value: 'this_month',
+                  label: Text(AppStrings.thisMonth),
+                  icon: const Icon(Icons.calendar_today),
+                ),
+                ButtonSegment(
+                  value: 'all',
+                  label: Text(AppStrings.allTime),
+                  icon: const Icon(Icons.date_range),
+                ),
+              ],
+              selected: {_selectedPeriod},
+              onSelectionChanged: (v) =>
+                  setState(() => _selectedPeriod = v.first),
+            ),
+            const SizedBox(height: 16),
+            if (scopedTransactions.isEmpty)
+              _buildEmptyState(
+                context,
                 theme,
-                icon: Icons.trending_down_rounded,
-                iconColor: Colors.red,
-                label: AppStrings.spent,
-                value: _formatCurrency(context, _periodSpent),
-                valueColor: Colors.red,
+                message: isThisMonth
+                    ? AppStrings.format(AppStrings.noTransactionsInMonth, [
+                        currentMonthLabel,
+                      ])
+                    : AppStrings.noTransactionsInPeriod,
+              )
+            else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildStatCard(
+                      theme,
+                      icon: Icons.trending_down_rounded,
+                      iconColor: Colors.red,
+                      label: isThisMonth
+                          ? AppStrings.spent
+                          : AppStrings.totalSpent,
+                      value: _formatCurrency(context, spent),
+                      valueColor: Colors.red,
+                      onTap: () => _openTypeTransactions(
+                        context,
+                        isIncome: false,
+                        scopeLabel: scopeLabel,
+                        year: isThisMonth ? now.year : null,
+                        month: isThisMonth ? now.month : null,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildStatCard(
+                      theme,
+                      icon: Icons.trending_up_rounded,
+                      iconColor: Colors.green,
+                      label: isThisMonth
+                          ? AppStrings.income
+                          : AppStrings.totalIncome,
+                      value: _formatCurrency(context, income),
+                      valueColor: Colors.green,
+                      onTap: () => _openTypeTransactions(
+                        context,
+                        isIncome: true,
+                        scopeLabel: scopeLabel,
+                        year: isThisMonth ? now.year : null,
+                        month: isThisMonth ? now.month : null,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _buildStatCard(
+              const SizedBox(height: 8),
+              _buildNetSummaryBar(
+                context,
                 theme,
-                icon: Icons.trending_up_rounded,
-                iconColor: Colors.green,
-                label: AppStrings.income,
-                value: _formatCurrency(context, _periodIncome),
-                valueColor: Colors.green,
+                label: isThisMonth
+                    ? AppStrings.format(AppStrings.remainingFor, [
+                        currentMonthName,
+                      ])
+                    : AppStrings.totalRemaining,
+                net: net,
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _buildNetSummaryBar(context, theme),
-        if (_getCategoryBreakdown().isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 0, 10),
-            child: Text(
-              AppStrings.topCategories,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          _buildCategoryBreakdown(context, theme),
-        ],
-        const SizedBox(height: 20),
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 0, 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                AppStrings.transactions,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+              const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 0, 10),
+                child: Text(
+                  AppStrings.topCategories,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-              Text(
-                AppStrings.format(AppStrings.totalCount, [
-                  sortedTransactions.length.toString(),
-                ]),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              if (breakdown.isEmpty)
+                _buildInfoCard(theme, AppStrings.noExpensesInPeriod)
+              else
+                _buildCategoryBreakdown(
+                  context,
+                  theme,
+                  breakdown,
+                  onCategoryTap: (category) => _openCategoryDetails(
+                    context,
+                    category: category,
+                    scopeLabel: scopeLabel,
+                    year: isThisMonth ? now.year : null,
+                    month: isThisMonth ? now.month : null,
+                  ),
+                ),
+              if (!isThisMonth) ...[
+                const SizedBox(height: 20),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 0, 10),
+                  child: Text(
+                    AppStrings.monthsHistory,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                _buildMonthsHistorySection(context, theme, allTransactions),
+              ],
+            ],
+            const SizedBox(height: 140),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildStatCard(
+    ThemeData theme, {
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required String value,
+    required Color valueColor,
+    VoidCallback? onTap,
+  }) {
+    return Material(
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: iconColor.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: iconColor, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: valueColor,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
-        if (sortedTransactions.isEmpty)
-          _buildEmptyState(theme)
-        else
-          ...sortedTransactions.map(
-            (transaction) => _buildTransactionCard(theme, context, transaction),
-          ),
-        const SizedBox(height: 140),
-      ],
-    );
-  }
-
-  Widget _buildMonthNavigator(ThemeData theme, BuildContext context) {
-    final now = DateTime.now();
-    final isCurrentMonth =
-        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
-
-    return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.45),
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            IconButton(
-              onPressed: () => _changeMonth(-1),
-              icon: const Icon(Icons.chevron_left),
-            ),
-            InkWell(
-              onTap: isCurrentMonth
-                  ? null
-                  : () => setState(
-                      () => _selectedMonth = DateTime(now.year, now.month),
-                    ),
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
-                ),
-                child: Text(
-                  _formatMonthYear(context, _selectedMonth),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              onPressed: () => _changeMonth(1),
-              icon: const Icon(Icons.chevron_right),
-            ),
-          ],
-        ),
       ),
     );
   }
 
-  Widget _buildNetSummaryBar(BuildContext context, ThemeData theme) {
-    final net = _periodNet;
+  Widget _buildNetSummaryBar(
+    BuildContext context,
+    ThemeData theme, {
+    required String label,
+    required double net,
+  }) {
     final netColor = net > 0
         ? Colors.green
         : net < 0
@@ -640,27 +793,33 @@ class _TransactionsTabState extends State<TransactionsTab> {
       color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.account_balance_wallet_outlined,
-                  size: 18,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  AppStrings.remaining,
-                  style: theme.textTheme.bodyMedium?.copyWith(
+            Expanded(
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.account_balance_wallet_outlined,
+                    size: 18,
                     color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             ),
+            const SizedBox(width: 12),
             Text(
               _formatCurrency(context, net, forceSign: net > 0 ? '+' : null),
               style: theme.textTheme.titleSmall?.copyWith(
@@ -674,77 +833,37 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
-  Widget _buildStatCard(
-    ThemeData theme, {
-    required IconData icon,
-    required Color iconColor,
-    required String label,
-    required String value,
-    required Color valueColor,
+  Widget _buildCategoryBreakdown(
+    BuildContext context,
+    ThemeData theme,
+    Map<String, _CategoryAggregate> breakdown, {
+    required Function(Category) onCategoryTap,
   }) {
-    return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: iconColor.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: iconColor, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: valueColor,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCategoryBreakdown(BuildContext context, ThemeData theme) {
-    final breakdown = _getCategoryBreakdown();
     final sorted = breakdown.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final total = breakdown.values.fold(0.0, (s, v) => s + v);
+      ..sort((a, b) => b.value.amount.compareTo(a.value.amount));
+    final total = breakdown.values.fold(0.0, (s, v) => s + v.amount);
 
     return Material(
       color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
       borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: sorted.map((entry) {
-            final category = _getCategoryById(entry.key);
-            final pct = total > 0 ? entry.value / total * 100 : 0.0;
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: sorted.asMap().entries.map((entry) {
+          final isLast = entry.key == sorted.length - 1;
+          final catEntry = entry.value;
+          final category = _getCategoryById(catEntry.key);
+          final agg = catEntry.value;
+          final pct = total > 0 ? agg.amount / total * 100 : 0.0;
 
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 14),
+          return InkWell(
+            onTap: () => onCategoryTap(category),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                14,
+                16,
+                isLast ? 16 : 12,
+              ),
               child: Column(
                 children: [
                   Row(
@@ -774,7 +893,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                               ),
                             ),
                             Text(
-                              '${pct.toStringAsFixed(1)}%',
+                              '${pct.toStringAsFixed(1)}% • ${AppStrings.formatTransactionCount(context, agg.count)}',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
@@ -783,10 +902,16 @@ class _TransactionsTabState extends State<TransactionsTab> {
                         ),
                       ),
                       Text(
-                        _formatCurrency(context, entry.value),
+                        _formatCurrency(context, agg.amount),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ],
                   ),
@@ -803,117 +928,124 @@ class _TransactionsTabState extends State<TransactionsTab> {
                   ),
                 ],
               ),
-            );
-          }).toList(),
-        ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
 
-  Widget _buildTransactionCard(
-    ThemeData theme,
+  Widget _buildMonthsHistorySection(
     BuildContext context,
-    Transaction transaction,
+    ThemeData theme,
+    List<Transaction> allTransactions,
   ) {
-    final category = _getCategoryById(transaction.categoryId);
-    final account = _getAccountById(transaction.accountId);
-    final isTransfer = _isTransferTransaction(transaction);
-    final itemColor = isTransfer ? theme.colorScheme.primary : category.color;
+    final months = _buildMonthsHistory(allTransactions);
+    if (months.isEmpty) {
+      return _buildInfoCard(theme, AppStrings.noTransactionsInPeriod);
+    }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _showTransactionOptionsDialog(context, transaction),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: itemColor.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    isTransfer ? Icons.swap_horiz : category.icon,
-                    color: itemColor,
-                    size: 22,
-                  ),
+    return Column(
+      children: months.map((entry) {
+        final label = _formatMonthLabel(context, entry.year, entry.month);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _openMonthDetails(context, entry.year, entry.month),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isTransfer ? AppStrings.transfer : category.name,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(13),
                       ),
-                      const SizedBox(height: 2),
-                      Row(
+                      child: Icon(
+                        Icons.calendar_month_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            account.icon,
-                            size: 12,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 4),
                           Text(
-                            account.name,
+                            label,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            AppStrings.formatTransactionCount(
+                              context,
+                              entry.transactionCount,
+                            ),
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                          Text(
-                            ' • ${_formatShortDate(context, transaction.date)}',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          if (transaction.note.isNotEmpty) ...[
-                            Text(
-                              ' • ',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            Flexible(
-                              child: Text(
-                                transaction.note,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          _formatCurrency(context, entry.totalSpent),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: Colors.red,
+                          ),
+                        ),
+                        Text(
+                          AppStrings.spent,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 20,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Text(
-                  _formatCurrency(
-                    context,
-                    transaction.amount,
-                    forceSign: transaction.isIncome ? '+' : '-',
-                  ),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: isTransfer
-                        ? theme.colorScheme.primary
-                        : (transaction.isIncome ? Colors.green : Colors.red),
-                  ),
-                ),
-              ],
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildInfoCard(ThemeData theme, String message) {
+    return Material(
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.35),
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+        child: Center(
+          child: Text(
+            message,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -921,47 +1053,72 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
-  Widget _buildEmptyState(ThemeData theme) {
+  Widget _buildEmptyState(
+    BuildContext context,
+    ThemeData theme, {
+    required String message,
+  }) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 48),
+        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
         child: Column(
           children: [
             Container(
-              width: 72,
-              height: 72,
+              width: 76,
+              height: 76,
               decoration: BoxDecoration(
                 color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(24),
               ),
               child: Icon(
                 Icons.receipt_long_outlined,
-                size: 36,
+                size: 38,
                 color: theme.colorScheme.onSecondaryContainer,
               ),
             ),
             const SizedBox(height: 16),
             Text(
-              AppStrings.noTransactionsInPeriod,
-              style: theme.textTheme.bodyMedium?.copyWith(
+              message,
+              style: theme.textTheme.titleMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
               ),
+              textAlign: TextAlign.center,
             ),
+            if (widget.onAddTransactionPressed != null) ...[
+              const SizedBox(height: 20),
+              FilledButton.tonalIcon(
+                onPressed: widget.onAddTransactionPressed,
+                icon: const Icon(Icons.add),
+                label: Text(AppStrings.addTransaction),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
+  // ── Shared Transaction Edit / Delete Modals ───────────────────────────────
+
   void _showTransactionOptionsDialog(
-    BuildContext context,
+    BuildContext hostContext,
     Transaction transaction,
   ) {
-    final theme = Theme.of(context);
+    final theme = Theme.of(hostContext);
     showModalBottomSheet(
-      context: context,
+      context: hostContext,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (sheetCtx) => Container(
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -985,22 +1142,22 @@ class _TransactionsTabState extends State<TransactionsTab> {
                   leading: Icon(Icons.edit, color: theme.colorScheme.primary),
                   title: Text(AppStrings.editTransaction),
                   onTap: () {
-                    Navigator.pop(context);
-                    _showEditTransactionDialog(context, transaction);
+                    Navigator.pop(sheetCtx);
+                    _showEditTransactionDialog(hostContext, transaction);
                   },
                 ),
                 ListTile(
                   leading: Icon(Icons.delete, color: theme.colorScheme.error),
                   title: Text(AppStrings.deleteTransaction),
                   onTap: () {
-                    Navigator.pop(context);
-                    _showDeleteConfirmationDialog(context, transaction);
+                    Navigator.pop(sheetCtx);
+                    _showDeleteConfirmationDialog(hostContext, transaction);
                   },
                 ),
                 ListTile(
                   leading: const Icon(Icons.close),
                   title: Text(AppStrings.cancel),
-                  onTap: () => Navigator.pop(context),
+                  onTap: () => Navigator.pop(sheetCtx),
                 ),
               ],
             ),
@@ -1011,14 +1168,16 @@ class _TransactionsTabState extends State<TransactionsTab> {
   }
 
   void _showDeleteConfirmationDialog(
-    BuildContext context,
+    BuildContext hostContext,
     Transaction transaction,
   ) {
-    final theme = Theme.of(context);
+    final theme = Theme.of(hostContext);
     final category = _getCategoryById(transaction.categoryId);
+    final messenger = ScaffoldMessenger.of(hostContext);
+
     showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
+      context: hostContext,
+      builder: (dialogCtx) => AlertDialog(
         title: Text(AppStrings.deleteTransaction),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1047,7 +1206,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                           ),
                         ),
                         Text(
-                          _formatFullDate(context, transaction.date),
+                          _formatFullDate(hostContext, transaction.date),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -1056,7 +1215,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                     ),
                   ),
                   Text(
-                    _formatCurrency(context, transaction.amount),
+                    _formatCurrency(hostContext, transaction.amount),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: transaction.isIncome ? Colors.green : Colors.red,
@@ -1069,14 +1228,14 @@ class _TransactionsTabState extends State<TransactionsTab> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogCtx),
             child: Text(AppStrings.cancel),
           ),
           FilledButton(
             onPressed: () {
               widget.onDeleteTransaction(transaction.id);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
+              Navigator.pop(dialogCtx);
+              messenger.showSnackBar(
                 SnackBar(
                   content: Text(AppStrings.transactionDeleted),
                   duration: const Duration(seconds: 2),
@@ -1094,7 +1253,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
   }
 
   void _showEditTransactionDialog(
-    BuildContext context,
+    BuildContext hostContext,
     Transaction transaction,
   ) {
     final amountController = TextEditingController(
@@ -1102,10 +1261,11 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
     final noteController = TextEditingController(text: transaction.note);
     final displaySymbol = AppStrings.localizedCurrencySymbol(
-      context,
+      hostContext,
       widget.currency,
       widget.currencySymbol,
     );
+    final messenger = ScaffoldMessenger.of(hostContext);
 
     String transactionType = _isTransferTransaction(transaction)
         ? 'transfer'
@@ -1113,13 +1273,13 @@ class _TransactionsTabState extends State<TransactionsTab> {
     Account selectedAccount = _getAccountById(transaction.accountId);
     Category selectedCategory = _getCategoryById(transaction.categoryId);
     DateTime selectedDate = transaction.date;
-    final theme = Theme.of(context);
+    final theme = Theme.of(hostContext);
 
     showModalBottomSheet(
-      context: context,
+      context: hostContext,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
+      builder: (sheetCtx) => StatefulBuilder(
         builder: (context, setDialogState) => Container(
           decoration: BoxDecoration(
             color: theme.colorScheme.surface,
@@ -1338,7 +1498,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () => Navigator.pop(sheetCtx),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
@@ -1357,7 +1517,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                               .normalizeDigits(amountController.text);
                           if (clean.isEmpty) return;
                           final amount = double.tryParse(clean);
-                          if (amount == null) return;
+                          if (amount == null || amount <= 0) return;
                           final transferCat = widget.categories.firstWhere(
                             (c) => c.name == 'Transfer',
                             orElse: () => selectedCategory,
@@ -1375,8 +1535,8 @@ class _TransactionsTabState extends State<TransactionsTab> {
                               note: noteController.text.trim(),
                             ),
                           );
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          Navigator.pop(sheetCtx);
+                          messenger.showSnackBar(
                             SnackBar(
                               content: Text(AppStrings.transactionUpdated),
                               duration: const Duration(seconds: 2),
@@ -1398,6 +1558,853 @@ class _TransactionsTabState extends State<TransactionsTab> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ── Helper Data Classes ──────────────────────────────────────────────────────
+
+class _CategoryAggregate {
+  final double amount;
+  final int count;
+
+  const _CategoryAggregate({required this.amount, required this.count});
+}
+
+class _MonthHistoryEntry {
+  final int year;
+  final int month;
+  final double totalSpent;
+  final int transactionCount;
+
+  const _MonthHistoryEntry({
+    required this.year,
+    required this.month,
+    required this.totalSpent,
+    required this.transactionCount,
+  });
+}
+
+// ── Independent Sub-Screen 1: Month Details ──────────────────────────────────
+
+class _MonthDetailsScreen extends StatelessWidget {
+  final int year;
+  final int month;
+  final String monthLabel;
+  final String monthNameOnly;
+  final String currency;
+  final String currencySymbol;
+  final ValueNotifier<List<Transaction>> transactionsNotifier;
+  final List<Category> categories;
+  final Category Function(String) getCategoryById;
+  final bool Function(Transaction) isTransferTransaction;
+  final String Function(BuildContext, double, {String? forceSign}) formatCurrency;
+  final void Function(Category, String) onOpenCategoryDetails;
+  final void Function(bool, String) onOpenTypeTransactions;
+  final VoidCallback onExportMonthPdf;
+
+  const _MonthDetailsScreen({
+    required this.year,
+    required this.month,
+    required this.monthLabel,
+    required this.monthNameOnly,
+    required this.currency,
+    required this.currencySymbol,
+    required this.transactionsNotifier,
+    required this.categories,
+    required this.getCategoryById,
+    required this.isTransferTransaction,
+    required this.formatCurrency,
+    required this.onOpenCategoryDetails,
+    required this.onOpenTypeTransactions,
+    required this.onExportMonthPdf,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      appBar: AppBar(
+        title: Text(
+          monthLabel,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.picture_as_pdf_rounded),
+            tooltip: AppStrings.exportPdf,
+            onPressed: onExportMonthPdf,
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: ValueListenableBuilder<List<Transaction>>(
+        valueListenable: transactionsNotifier,
+        builder: (context, allTransactions, _) {
+          final monthTxs = allTransactions
+              .where(
+                (t) =>
+                    !isTransferTransaction(t) &&
+                    t.date.year == year &&
+                    t.date.month == month,
+              )
+              .toList();
+
+          if (monthTxs.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.secondaryContainer.withOpacity(
+                          0.5,
+                        ),
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Icon(
+                        Icons.receipt_long_outlined,
+                        size: 36,
+                        color: theme.colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      AppStrings.format(AppStrings.noTransactionsInMonth, [
+                        monthLabel,
+                      ]),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final spent = monthTxs
+              .where((t) => !t.isIncome)
+              .fold(0.0, (s, t) => s + t.amount);
+          final income = monthTxs
+              .where((t) => t.isIncome)
+              .fold(0.0, (s, t) => s + t.amount);
+          final net = income - spent;
+          final netColor = net > 0
+              ? Colors.green
+              : net < 0
+              ? Colors.red
+              : theme.colorScheme.onSurface;
+
+          final breakdown = <String, _CategoryAggregate>{};
+          for (final t in monthTxs.where((t) => !t.isIncome)) {
+            final cur = breakdown[t.categoryId];
+            breakdown[t.categoryId] = cur == null
+                ? _CategoryAggregate(amount: t.amount, count: 1)
+                : _CategoryAggregate(
+                    amount: cur.amount + t.amount,
+                    count: cur.count + 1,
+                  );
+          }
+          final sortedCats = breakdown.entries.toList()
+            ..sort((a, b) => b.value.amount.compareTo(a.value.amount));
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _summaryTile(
+                      theme,
+                      icon: Icons.trending_down_rounded,
+                      color: Colors.red,
+                      label: AppStrings.spent,
+                      value: formatCurrency(context, spent),
+                      onTap: () => onOpenTypeTransactions(false, monthLabel),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _summaryTile(
+                      theme,
+                      icon: Icons.trending_up_rounded,
+                      color: Colors.green,
+                      label: AppStrings.income,
+                      value: formatCurrency(context, income),
+                      onTap: () => onOpenTypeTransactions(true, monthLabel),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Material(
+                color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.account_balance_wallet_outlined,
+                              size: 18,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                AppStrings.format(AppStrings.remainingFor, [
+                                  monthNameOnly,
+                                ]),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        formatCurrency(
+                          context,
+                          net,
+                          forceSign: net > 0 ? '+' : null,
+                        ),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: netColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 0, 10),
+                child: Text(
+                  AppStrings.topCategories,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (sortedCats.isEmpty)
+                Material(
+                  color: theme.colorScheme.secondaryContainer.withOpacity(0.35),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 24,
+                      horizontal: 16,
+                    ),
+                    child: Center(
+                      child: Text(
+                        AppStrings.noExpensesInPeriod,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Material(
+                  color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(20),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: sortedCats.asMap().entries.map((entry) {
+                      final isLast = entry.key == sortedCats.length - 1;
+                      final cat = getCategoryById(entry.value.key);
+                      final agg = entry.value.value;
+                      final pct = spent > 0 ? agg.amount / spent * 100 : 0.0;
+
+                      return InkWell(
+                        onTap: () => onOpenCategoryDetails(cat, monthLabel),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            14,
+                            16,
+                            isLast ? 16 : 12,
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: cat.color.withOpacity(0.15),
+                                      borderRadius: BorderRadius.circular(13),
+                                    ),
+                                    child: Icon(
+                                      cat.icon,
+                                      color: cat.color,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          cat.name,
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                        Text(
+                                          '${pct.toStringAsFixed(1)}% • ${AppStrings.formatTransactionCount(context, agg.count)}',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: theme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    formatCurrency(context, agg.amount),
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.chevron_right,
+                                    size: 18,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: pct / 100,
+                                  minHeight: 5,
+                                  backgroundColor:
+                                      theme.colorScheme.surfaceContainerHighest,
+                                  color: cat.color,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _summaryTile(
+    ThemeData theme, {
+    required IconData icon,
+    required Color color,
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Independent Sub-Screen 2: Category Details ───────────────────────────────
+
+class _CategoryDetailsScreen extends StatelessWidget {
+  final Category category;
+  final String scopeLabel;
+  final int? year;
+  final int? month;
+  final ValueNotifier<List<Transaction>> transactionsNotifier;
+  final bool Function(Transaction) isTransferTransaction;
+  final String Function(BuildContext, double, {String? forceSign}) formatCurrency;
+  final String Function(BuildContext, DateTime) formatFullDate;
+  final void Function(BuildContext, Transaction) onTransactionTap;
+
+  const _CategoryDetailsScreen({
+    required this.category,
+    required this.scopeLabel,
+    this.year,
+    this.month,
+    required this.transactionsNotifier,
+    required this.isTransferTransaction,
+    required this.formatCurrency,
+    required this.formatFullDate,
+    required this.onTransactionTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      appBar: AppBar(
+        title: Text(
+          category.name,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+      body: ValueListenableBuilder<List<Transaction>>(
+        valueListenable: transactionsNotifier,
+        builder: (context, allTransactions, _) {
+          final items =
+              allTransactions.where((t) {
+                if (isTransferTransaction(t)) return false;
+                if (t.categoryId != category.id) return false;
+                if (year != null && month != null) {
+                  return t.date.year == year && t.date.month == month;
+                }
+                return true;
+              }).toList()..sort((a, b) => b.date.compareTo(a.date));
+
+          final total = items.fold(0.0, (s, t) => s + t.amount);
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+            children: [
+              Material(
+                color: category.color.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(22),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: category.color.withOpacity(0.18),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(
+                          category.icon,
+                          color: category.color,
+                          size: 26,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$scopeLabel • ${AppStrings.formatTransactionCount(context, items.length)}',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              formatCurrency(context, total),
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 48),
+                  child: Center(
+                    child: Text(
+                      AppStrings.noTransactionsInPeriod,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ...items.map((tx) {
+                  final dateText = formatFullDate(context, tx.date);
+                  final hasNote = tx.note.trim().isNotEmpty;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: theme.colorScheme.secondaryContainer.withOpacity(
+                        0.5,
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => onTransactionTap(context, tx),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: category.color.withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  category.icon,
+                                  color: category.color,
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      dateText,
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    if (hasNote) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        tx.note.trim(),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                formatCurrency(
+                                  context,
+                                  tx.amount,
+                                  forceSign: tx.isIncome ? '+' : '-',
+                                ),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: tx.isIncome
+                                      ? Colors.green
+                                      : Colors.red,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ── Independent Sub-Screen 3: Expense or Income Transactions List ────────────
+
+class _TypeTransactionsScreen extends StatelessWidget {
+  final bool isIncome;
+  final String scopeLabel;
+  final int? year;
+  final int? month;
+  final ValueNotifier<List<Transaction>> transactionsNotifier;
+  final Category Function(String) getCategoryById;
+  final bool Function(Transaction) isTransferTransaction;
+  final String Function(BuildContext, double, {String? forceSign}) formatCurrency;
+  final String Function(BuildContext, DateTime) formatFullDate;
+  final void Function(BuildContext, Transaction) onTransactionTap;
+
+  const _TypeTransactionsScreen({
+    required this.isIncome,
+    required this.scopeLabel,
+    this.year,
+    this.month,
+    required this.transactionsNotifier,
+    required this.getCategoryById,
+    required this.isTransferTransaction,
+    required this.formatCurrency,
+    required this.formatFullDate,
+    required this.onTransactionTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accentColor = isIncome ? Colors.green : Colors.red;
+    final screenTitle = isIncome ? AppStrings.income : AppStrings.expenses;
+
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      appBar: AppBar(
+        title: Text(
+          screenTitle,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+      body: ValueListenableBuilder<List<Transaction>>(
+        valueListenable: transactionsNotifier,
+        builder: (context, allTransactions, _) {
+          final items =
+              allTransactions.where((t) {
+                if (isTransferTransaction(t)) return false;
+                if (t.isIncome != isIncome) return false;
+                if (year != null && month != null) {
+                  return t.date.year == year && t.date.month == month;
+                }
+                return true;
+              }).toList()..sort((a, b) => b.date.compareTo(a.date));
+
+          final total = items.fold(0.0, (s, t) => s + t.amount);
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+            children: [
+              Material(
+                color: accentColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(22),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: accentColor.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(
+                          isIncome
+                              ? Icons.trending_up_rounded
+                              : Icons.trending_down_rounded,
+                          color: accentColor,
+                          size: 26,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$scopeLabel • ${AppStrings.formatTransactionCount(context, items.length)}',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              formatCurrency(context, total),
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: accentColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 48),
+                  child: Center(
+                    child: Text(
+                      AppStrings.noTransactionsInPeriod,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ...items.map((tx) {
+                  final cat = getCategoryById(tx.categoryId);
+                  final dateText = formatFullDate(context, tx.date);
+                  final hasNote = tx.note.trim().isNotEmpty;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: theme.colorScheme.secondaryContainer.withOpacity(
+                        0.5,
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => onTransactionTap(context, tx),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: cat.color.withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                                child: Icon(
+                                  cat.icon,
+                                  color: cat.color,
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      cat.name,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      hasNote
+                                          ? '$dateText • ${tx.note.trim()}'
+                                          : dateText,
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                formatCurrency(
+                                  context,
+                                  tx.amount,
+                                  forceSign: tx.isIncome ? '+' : '-',
+                                ),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: accentColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+            ],
+          );
+        },
       ),
     );
   }
