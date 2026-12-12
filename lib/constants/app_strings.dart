@@ -216,18 +216,11 @@ class AppStrings {
       _localizations?.translate('editCategory') ?? 'Edit Category';
   static String get categoryName =>
       _localizations?.translate('categoryName') ?? 'Category Name';
-  static String get type => _localizations?.translate('type') ?? 'Type';
   static String get expense =>
       _localizations?.translate('expense') ?? 'Expense';
   static String get income => _localizations?.translate('income') ?? 'Income';
   static String get icon => _localizations?.translate('icon') ?? 'Icon';
   static String get color => _localizations?.translate('color') ?? 'Color';
-  static String get preview =>
-      _localizations?.translate('preview') ?? 'Preview';
-  static String get defaultCategory =>
-      _localizations?.translate('defaultCategory') ?? 'Default category';
-  static String get customCategory =>
-      _localizations?.translate('customCategory') ?? 'Custom category';
   static String get deleteCategory =>
       _localizations?.translate('deleteCategory') ?? 'Delete Category?';
   static String get deleteCategoryConfirm =>
@@ -258,7 +251,6 @@ class AppStrings {
   static String get close => _localizations?.translate('close') ?? 'Close';
   static String get import => _localizations?.translate('import') ?? 'Import';
   static String get reset => _localizations?.translate('reset') ?? 'Reset';
-  static String get save => _localizations?.translate('save') ?? 'Save';
 
   // Data Management
   static String get dataManagement =>
@@ -309,25 +301,37 @@ class AppStrings {
       _localizations?.translate('resetWarning') ??
       'Are you sure you want to delete all data?';
 
-  // Transactions & PDF
+  // Transactions, Analytics & PDF
   static String get transactions =>
       _localizations?.translate('transactions') ?? 'Transactions';
-  static String get totalTransactions =>
-      _localizations?.translate('totalTransactions') ?? '{} total';
   static String get noTransactionsInPeriod =>
       _localizations?.translate('noTransactionsInPeriod') ??
       'No transactions in this period';
+  static String get noTransactionsInMonth =>
+      _localizations?.translate('noTransactionsInMonth') ??
+      'No transactions in {}';
+  static String get noExpensesInPeriod =>
+      _localizations?.translate('noExpensesInPeriod') ??
+      'No expenses in this period';
   static String get unknownCategory =>
       _localizations?.translate('unknownCategory') ?? 'Unknown Category';
-  static String get week => _localizations?.translate('week') ?? 'Week';
-  static String get month => _localizations?.translate('month') ?? 'Month';
+  static String get thisMonth =>
+      _localizations?.translate('thisMonth') ?? 'This Month';
   static String get allTime =>
       _localizations?.translate('allTime') ?? 'All Time';
   static String get spent => _localizations?.translate('spent') ?? 'Spent';
   static String get expenses =>
       _localizations?.translate('expenses') ?? 'Expenses';
-  static String get weeklyTrend =>
-      _localizations?.translate('weeklyTrend') ?? 'Weekly Trend';
+  static String get totalSpent =>
+      _localizations?.translate('totalSpent') ?? 'Total Spent';
+  static String get totalIncome =>
+      _localizations?.translate('totalIncome') ?? 'Total Income';
+  static String get totalRemaining =>
+      _localizations?.translate('totalRemaining') ?? 'Total Remaining';
+  static String get remainingFor =>
+      _localizations?.translate('remainingFor') ?? 'Remaining for {}';
+  static String get monthsHistory =>
+      _localizations?.translate('monthsHistory') ?? 'Months History';
   static String get topCategories =>
       _localizations?.translate('topCategories') ?? 'Top Categories';
   static String get editTransaction =>
@@ -359,21 +363,12 @@ class AppStrings {
       _localizations?.translate('totalCount') ?? '{} total';
   static String get category =>
       _localizations?.translate('category') ?? 'Category';
-  static String get transactionCount =>
-      _localizations?.translate('transactionCount') ?? '{} Transaction{}';
   static String get exportPdf =>
       _localizations?.translate('exportPdf') ?? 'Export PDF';
-  static String get exportExpenseReport =>
-      _localizations?.translate('exportExpenseReport') ??
-      'Export Expense Report';
-  static String get exportScope =>
-      _localizations?.translate('exportScope') ?? 'Report Scope';
-  static String get selectedMonth =>
-      _localizations?.translate('selectedMonth') ?? 'Selected Month';
-  static String get allMonths =>
-      _localizations?.translate('allMonths') ?? 'All Months';
-  static String get selectMonth =>
-      _localizations?.translate('selectMonth') ?? 'Select Month';
+  static String get exportReportFor =>
+      _localizations?.translate('exportReportFor') ?? 'Export {} Report';
+  static String get allMonthsReport =>
+      _localizations?.translate('allMonthsReport') ?? 'All Months Report';
   static String get sharePdf =>
       _localizations?.translate('sharePdf') ?? 'Share PDF';
   static String get savePdf =>
@@ -400,8 +395,6 @@ class AppStrings {
       'Add your first account to start tracking';
   static String get totalNetWorth =>
       _localizations?.translate('totalNetWorth') ?? 'Total Net Worth';
-  static String get acrossAccounts =>
-      _localizations?.translate('acrossAccounts') ?? 'across {} account{}';
   static String get addAccount =>
       _localizations?.translate('addAccount') ?? 'Add Account';
   static String get deleteAccount =>
@@ -417,9 +410,6 @@ class AppStrings {
   static String get mustHaveOneAccount =>
       _localizations?.translate('mustHaveOneAccount') ??
       'You must have at least one account';
-  static String get cannotDeleteLastAccount =>
-      _localizations?.translate('cannotDeleteLastAccount') ??
-      'Cannot delete last account';
   static String get accountDeleted =>
       _localizations?.translate('accountDeleted') ?? 'Account deleted';
   static String get accountAndTransactionsDeleted =>
@@ -473,10 +463,7 @@ class AppStrings {
       _localizations?.translate('debtName') ?? 'Debt Name';
   static String get debtType =>
       _localizations?.translate('debtType') ?? 'Debt Type';
-  static String get payments =>
-      _localizations?.translate('payments') ?? 'Payments';
   static String get paid => _localizations?.translate('paid') ?? 'Paid';
-  static String get added => _localizations?.translate('added') ?? 'Added';
   static String get paymentCount =>
       _localizations?.translate('paymentCount') ?? '{} Record(s)';
   static String get recordPayment =>
@@ -523,19 +510,13 @@ class AppStrings {
   // Overview
   static String get overview =>
       _localizations?.translate('overview') ?? 'Overview';
-  static String get balanceTrend =>
-      _localizations?.translate('balanceTrend') ?? 'Balance Trend';
   static String get viewAll =>
       _localizations?.translate('viewAll') ?? 'View All';
-  static String get daysLeft =>
-      _localizations?.translate('daysLeft') ?? '{} days left';
   static String get ofBudget =>
       _localizations?.translate('ofBudget') ?? 'of {} budget';
   static String get todaysBudgetRemaining =>
       _localizations?.translate('todaysBudgetRemaining') ??
       'Today\'s Budget Remaining';
-  static String get spendingByCategory =>
-      _localizations?.translate('spendingByCategory') ?? 'Spending by Category';
   static String get budgetBreakdown =>
       _localizations?.translate('budgetBreakdown') ?? 'Budget Breakdown';
   static String get baseDailyAllowance =>
@@ -557,7 +538,6 @@ class AppStrings {
   static String get budgetExplanationText =>
       _localizations?.translate('budgetExplanationText') ??
       'Your base daily allowance is calculated from your remaining balance divided by days left.';
-  static String get gotIt => _localizations?.translate('gotIt') ?? 'Got it';
   static String get ended => _localizations?.translate('ended') ?? 'Ended';
 
   // Home & Navigation
@@ -586,8 +566,6 @@ class AppStrings {
       _localizations?.translate('chooseDate') ?? 'Choose Date';
   static String get confirm =>
       _localizations?.translate('confirm') ?? 'Confirm';
-  static String get day => _localizations?.translate('day') ?? 'day';
-  static String get days => _localizations?.translate('days') ?? 'days';
   static String get finalBalance =>
       _localizations?.translate('finalBalance') ?? 'Final Balance';
   static String get startingBudget =>
