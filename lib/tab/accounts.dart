@@ -10,6 +10,7 @@ class AccountsTab extends StatelessWidget {
   final List<Transaction> transactions;
   final List<Account> accounts;
   final Function(Account) onAddAccount;
+  final Function(Account) onUpdateAccount;
   final Function(String) onDeleteAccount;
   final Function(int oldIndex, int newIndex) onReorderAccounts;
 
@@ -20,6 +21,7 @@ class AccountsTab extends StatelessWidget {
     required this.transactions,
     required this.accounts,
     required this.onAddAccount,
+    required this.onUpdateAccount,
     required this.onDeleteAccount,
     required this.onReorderAccounts,
   });
@@ -56,10 +58,18 @@ class AccountsTab extends StatelessWidget {
     );
   }
 
-  String _formatCurrency(double amount) {
-    final formatted = NumberFormat('#,##0', 'en_US').format(amount.abs());
-    final sign = amount < 0 ? '-' : '';
-    return '\u200E$sign$formatted\u200E $currencySymbol';
+  String _formatCurrency(
+    BuildContext context,
+    double amount, {
+    String? forceSign,
+  }) {
+    return AppStrings.formatCurrency(
+      context,
+      amount,
+      currency,
+      currencySymbol,
+      forceSign: forceSign,
+    );
   }
 
   String _accountTypeLabel(BuildContext context, AccountType type) {
@@ -129,7 +139,7 @@ class AccountsTab extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
-            onPressed: () => _showAddAccountDialog(context),
+            onPressed: () => _showAddEditAccountDialog(context),
             icon: const Icon(Icons.add, size: 20),
             label: Text(AppStrings.addAccount),
             style: FilledButton.styleFrom(
@@ -140,7 +150,7 @@ class AccountsTab extends StatelessWidget {
             ),
           ),
         ] else ...[
-          _buildTotalOverviewCard(theme),
+          _buildTotalOverviewCard(context, theme),
           const SizedBox(height: 8),
           ReorderableListView.builder(
             shrinkWrap: true,
@@ -169,10 +179,12 @@ class AccountsTab extends StatelessWidget {
                 child: _AccountCard(
                   account: account,
                   typeLabel: _accountTypeLabel(context, account.type),
-                  balance: balance,
-                  transactionCount: transactionCount,
+                  balanceText: _formatCurrency(context, balance),
+                  txCountText: AppStrings.formatTransactionCount(
+                    context,
+                    transactionCount,
+                  ),
                   index: index,
-                  formatCurrency: _formatCurrency,
                   onTap: () => _showAccountDetailsDialog(
                     context,
                     account,
@@ -187,7 +199,7 @@ class AccountsTab extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
-            onPressed: () => _showAddAccountDialog(context),
+            onPressed: () => _showAddEditAccountDialog(context),
             icon: const Icon(Icons.add, size: 20),
             label: Text(AppStrings.addAccount),
             style: FilledButton.styleFrom(
@@ -198,12 +210,12 @@ class AccountsTab extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(height: 100),
+        const SizedBox(height: 140),
       ],
     );
   }
 
-  Widget _buildTotalOverviewCard(ThemeData theme) {
+  Widget _buildTotalOverviewCard(BuildContext context, ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
       child: Column(
@@ -217,7 +229,7 @@ class AccountsTab extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            _formatCurrency(_totalBalance),
+            _formatCurrency(context, _totalBalance),
             style: theme.textTheme.displaySmall?.copyWith(
               fontWeight: FontWeight.w700,
               color: theme.colorScheme.onSurface,
@@ -226,10 +238,7 @@ class AccountsTab extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            AppStrings.format(AppStrings.acrossAccounts, [
-              accounts.length.toString(),
-              accounts.length == 1 ? '' : 's',
-            ]),
+            AppStrings.formatAccountCount(context, accounts.length),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -255,7 +264,7 @@ class AccountsTab extends StatelessWidget {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) => Container(
+      builder: (sheetCtx) => Container(
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -309,6 +318,14 @@ class AccountsTab extends StatelessWidget {
                         ],
                       ),
                     ),
+                    FilledButton.tonalIcon(
+                      onPressed: () {
+                        Navigator.pop(sheetCtx);
+                        _showAddEditAccountDialog(context, account: account);
+                      },
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: Text(AppStrings.edit),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -332,7 +349,7 @@ class AccountsTab extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        _formatCurrency(balance),
+                        _formatCurrency(context, balance),
                         style: theme.textTheme.displaySmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -357,7 +374,7 @@ class AccountsTab extends StatelessWidget {
                         theme,
                         icon: Icons.account_balance_wallet_outlined,
                         label: AppStrings.initial,
-                        value: _formatCurrency(account.initialBalance),
+                        value: _formatCurrency(context, account.initialBalance),
                       ),
                     ),
                   ],
@@ -379,7 +396,7 @@ class AccountsTab extends StatelessWidget {
                               icon: Icons.arrow_downward,
                               iconColor: Colors.green,
                               label: AppStrings.income,
-                              value: _formatCurrency(income),
+                              value: _formatCurrency(context, income),
                               valueColor: Colors.green,
                             ),
                           ),
@@ -395,7 +412,7 @@ class AccountsTab extends StatelessWidget {
                               icon: Icons.arrow_upward,
                               iconColor: Colors.red,
                               label: AppStrings.expenses,
-                              value: _formatCurrency(expenses),
+                              value: _formatCurrency(context, expenses),
                               valueColor: Colors.red,
                             ),
                           ),
@@ -418,7 +435,11 @@ class AccountsTab extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${netChange >= 0 ? '\u200E+' : ''}${_formatCurrency(netChange)}',
+                            _formatCurrency(
+                              context,
+                              netChange,
+                              forceSign: netChange > 0 ? '+' : null,
+                            ),
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: netChange >= 0 ? Colors.green : Colors.red,
@@ -435,7 +456,7 @@ class AccountsTab extends StatelessWidget {
                     width: double.infinity,
                     child: FilledButton.icon(
                       onPressed: () {
-                        Navigator.pop(context);
+                        Navigator.pop(sheetCtx);
                         _showDeleteConfirmationDialog(
                           context,
                           account,
@@ -636,7 +657,7 @@ class AccountsTab extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    _formatCurrency(balance),
+                    _formatCurrency(context, balance),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.error,
@@ -693,13 +714,23 @@ class AccountsTab extends StatelessWidget {
     );
   }
 
-  void _showAddAccountDialog(BuildContext context) {
-    final nameController = TextEditingController();
-    final balanceController = TextEditingController();
+  void _showAddEditAccountDialog(BuildContext context, {Account? account}) {
+    final isEditing = account != null;
+    final nameController = TextEditingController(text: account?.name ?? '');
+    final balanceController = TextEditingController(
+      text: (account != null && account.type != AccountType.savings)
+          ? NumberFormat('#,##0', 'en_US').format(account.initialBalance)
+          : '',
+    );
 
-    AccountType selectedType = AccountType.wallet;
-    IconData selectedIcon = Icons.account_balance_wallet;
-    Color selectedColor = Colors.teal;
+    AccountType selectedType = account?.type ?? AccountType.wallet;
+    IconData selectedIcon = account?.icon ?? Icons.account_balance_wallet;
+    Color selectedColor = account?.color ?? Colors.teal;
+    final displaySymbol = AppStrings.localizedCurrencySymbol(
+      context,
+      currency,
+      currencySymbol,
+    );
 
     const typeIcons = {
       AccountType.wallet: Icons.account_balance_wallet,
@@ -726,7 +757,7 @@ class AccountsTab extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
+      builder: (sheetCtx) => StatefulBuilder(
         builder: (context, setDialogState) {
           final isSavings = selectedType == AccountType.savings;
           if (isSavings) balanceController.text = '';
@@ -761,7 +792,7 @@ class AccountsTab extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    AppStrings.addAccount,
+                    isEditing ? AppStrings.editAccount : AppStrings.addAccount,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -769,7 +800,7 @@ class AccountsTab extends StatelessWidget {
                   const SizedBox(height: 24),
                   TextField(
                     controller: nameController,
-                    autofocus: true,
+                    autofocus: !isEditing,
                     decoration: InputDecoration(
                       labelText: AppStrings.accountName,
                       filled: true,
@@ -785,10 +816,11 @@ class AccountsTab extends StatelessWidget {
                   if (!isSavings) ...[
                     TextField(
                       controller: balanceController,
+                      autofocus: isEditing,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
                         labelText: AppStrings.initialBalance,
-                        prefixText: '$currencySymbol ',
+                        prefixText: '$displaySymbol ',
                         filled: true,
                         fillColor: theme.colorScheme.secondaryContainer
                             .withOpacity(0.5),
@@ -904,7 +936,7 @@ class AccountsTab extends StatelessWidget {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: () => Navigator.pop(sheetCtx),
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(
@@ -926,18 +958,33 @@ class AccountsTab extends StatelessWidget {
                             final initialBalance = isSavings
                                 ? 0.0
                                 : (double.tryParse(clean) ?? 0.0);
-                            onAddAccount(
-                              Account(
-                                id: DateTime.now().millisecondsSinceEpoch
-                                    .toString(),
-                                name: nameController.text.trim(),
-                                type: selectedType,
-                                initialBalance: initialBalance,
-                                icon: selectedIcon,
-                                color: selectedColor,
-                              ),
+
+                            final savedAccount = Account(
+                              id:
+                                  account?.id ??
+                                  DateTime.now().millisecondsSinceEpoch
+                                      .toString(),
+                              name: nameController.text.trim(),
+                              type: selectedType,
+                              initialBalance: initialBalance,
+                              icon: selectedIcon,
+                              color: selectedColor,
                             );
-                            Navigator.pop(context);
+
+                            if (isEditing) {
+                              onUpdateAccount(savedAccount);
+                            } else {
+                              onAddAccount(savedAccount);
+                            }
+                            Navigator.pop(sheetCtx);
+                            if (isEditing) {
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                SnackBar(
+                                  content: Text(AppStrings.accountUpdated),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
                           },
                           style: FilledButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -945,7 +992,11 @@ class AccountsTab extends StatelessWidget {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          child: Text(AppStrings.addAccount),
+                          child: Text(
+                            isEditing
+                                ? AppStrings.saveChanges
+                                : AppStrings.addAccount,
+                          ),
                         ),
                       ),
                     ],
@@ -964,19 +1015,17 @@ class AccountsTab extends StatelessWidget {
 class _AccountCard extends StatelessWidget {
   final Account account;
   final String typeLabel;
-  final double balance;
-  final int transactionCount;
+  final String balanceText;
+  final String txCountText;
   final int index;
-  final String Function(double) formatCurrency;
   final VoidCallback onTap;
 
   const _AccountCard({
     required this.account,
     required this.typeLabel,
-    required this.balance,
-    required this.transactionCount,
+    required this.balanceText,
+    required this.txCountText,
     required this.index,
-    required this.formatCurrency,
     required this.onTap,
   });
 
@@ -1040,16 +1089,14 @@ class _AccountCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    formatCurrency(balance),
+                    balanceText,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    AppStrings.format(AppStrings.transactionCount, [
-                      transactionCount.toString(),
-                    ]),
+                    txCountText,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
