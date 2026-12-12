@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:wallet/constants/app_strings.dart';
 import 'package:wallet/model.dart';
@@ -20,6 +19,21 @@ class OverviewTab extends StatelessWidget {
   final Function(DateTime)? onUpdateFinalDate;
   final DateTime? debugCurrentDate;
   final Function(DateTime)? onDebugDateChange;
+
+  static const _arabicMonths = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
 
   const OverviewTab({
     super.key,
@@ -66,6 +80,38 @@ class OverviewTab extends StatelessWidget {
               color: Colors.teal,
             ),
     );
+  }
+
+  String _accountTypeLabel(BuildContext context, AccountType type) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    switch (type) {
+      case AccountType.wallet:
+        return isAr ? 'المحفظة' : 'Wallet';
+      case AccountType.bank:
+        return isAr ? 'البنك' : 'Bank';
+      case AccountType.card:
+        return isAr ? 'بطاقة' : 'Card';
+      case AccountType.savings:
+        return isAr ? 'ادخار' : 'Savings';
+      case AccountType.investment:
+        return isAr ? 'استثمار' : 'Investment';
+    }
+  }
+
+  String _formatShortDate(BuildContext context, DateTime date) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    if (isAr) {
+      return '${date.day} ${_arabicMonths[date.month - 1]}';
+    }
+    return DateFormat('MMM d', 'en_US').format(date);
+  }
+
+  String _formatFullDate(BuildContext context, DateTime date) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    if (isAr) {
+      return '${date.day} ${_arabicMonths[date.month - 1]} ${date.year}';
+    }
+    return DateFormat('MMM d, y', 'en_US').format(date);
   }
 
   bool _isTransferTransaction(Transaction transaction) =>
@@ -241,10 +287,10 @@ class OverviewTab extends StatelessWidget {
     return balance;
   }
 
-  String _formatCurrency(double amount) {
+  String _formatCurrency(double amount, {String? forceSign}) {
     final formatted = NumberFormat('#,##0', 'en_US').format(amount.abs());
-    final sign = amount < 0 ? '-' : '';
-    return '$sign$formatted $currencySymbol';
+    final sign = forceSign ?? (amount < 0 ? '-' : '');
+    return '\u200E$sign$formatted\u200E $currencySymbol';
   }
 
   void _showDatePickerDialog(BuildContext context, ThemeData theme) async {
@@ -569,7 +615,7 @@ class OverviewTab extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          DateFormat('MMM d, y').format(transaction.date),
+                          _formatFullDate(context, transaction.date),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -735,10 +781,7 @@ class OverviewTab extends StatelessWidget {
                             ),
                             contentPadding: EdgeInsets.zero,
                           ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            ThousandsSeparatorInputFormatter(),
-                          ],
+                          inputFormatters: [ThousandsSeparatorInputFormatter()],
                         ),
                       ],
                     ),
@@ -831,7 +874,7 @@ class OverviewTab extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            DateFormat('EEEE, MMM d, y').format(selectedDate),
+                            _formatFullDate(context, selectedDate),
                             style: theme.textTheme.bodyLarge,
                           ),
                         ),
@@ -875,11 +918,11 @@ class OverviewTab extends StatelessWidget {
                       flex: 2,
                       child: FilledButton(
                         onPressed: () {
-                          final clean = amountController.text.replaceAll(
-                            ',',
-                            '',
-                          );
+                          final clean = ThousandsSeparatorInputFormatter
+                              .normalizeDigits(amountController.text);
                           if (clean.isEmpty) return;
+                          final amount = double.tryParse(clean);
+                          if (amount == null) return;
                           final transferCat = categories.firstWhere(
                             (c) => c.name == 'Transfer',
                             orElse: () => selectedCategory,
@@ -887,7 +930,7 @@ class OverviewTab extends StatelessWidget {
                           onUpdateTransaction(
                             Transaction(
                               id: transaction.id,
-                              amount: double.parse(clean),
+                              amount: amount,
                               isIncome: transactionType == 'income',
                               date: selectedDate,
                               accountId: selectedAccount.id,
@@ -946,7 +989,7 @@ class OverviewTab extends StatelessWidget {
           onNavigateToAccounts,
         ),
         const SizedBox(height: 8),
-        _buildAccountsList(theme),
+        _buildAccountsList(theme, context),
         const SizedBox(height: 20),
         _buildSectionHeader(
           theme,
@@ -1037,7 +1080,7 @@ class OverviewTab extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         _isPastFinalDate
-                            ? '${AppStrings.ended} • ${DateFormat('MMM d').format(finalDate)}'
+                            ? '${AppStrings.ended} • ${_formatShortDate(context, finalDate)}'
                             : '$_daysLeft ${_daysLeft == 1 ? AppStrings.day : AppStrings.days}',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: _isPastFinalDate
@@ -1192,7 +1235,7 @@ class OverviewTab extends StatelessWidget {
     );
   }
 
-  Widget _buildAccountsList(ThemeData theme) {
+  Widget _buildAccountsList(ThemeData theme, BuildContext context) {
     if (accounts.isEmpty) {
       return _buildEmptyState(
         theme,
@@ -1233,7 +1276,7 @@ class OverviewTab extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          account.type.toString().split('.').last.toUpperCase(),
+                          _accountTypeLabel(context, account.type),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -1332,7 +1375,7 @@ class OverviewTab extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                ' • ${DateFormat('MMM d').format(transaction.date)}',
+                                ' • ${_formatShortDate(context, transaction.date)}',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
@@ -1344,7 +1387,10 @@ class OverviewTab extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      '${transaction.isIncome ? '+' : '-'}${_formatCurrency(transaction.amount)}',
+                      _formatCurrency(
+                        transaction.amount,
+                        forceSign: transaction.isIncome ? '+' : '-',
+                      ),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: isTransfer
