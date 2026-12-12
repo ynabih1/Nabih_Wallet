@@ -293,8 +293,6 @@ class PdfExpenseExporter {
     return pdf.save();
   }
 
-  // ── Page Builders ──────────────────────────────────────────────────────────
-
   static void _addMonthPages({
     required pw.Document pdf,
     required PdfMonthReportData report,
@@ -475,8 +473,6 @@ class PdfExpenseExporter {
       ),
     );
   }
-
-  // ── UI Components Matching Nabih Wallet App ────────────────────────────────
 
   static pw.Widget _buildWalletEmblem() {
     return pw.Container(
@@ -1256,8 +1252,6 @@ class PdfExpenseExporter {
     );
   }
 
-  // ── File / Share Helpers ───────────────────────────────────────────────────
-
   static Future<File> writeToCacheFile({
     required Uint8List bytes,
     required String fileName,
@@ -1300,9 +1294,11 @@ class PdfExpenseExporter {
       bytes: bytes,
     );
     if (outputPath == null) return false;
-    final file = File(outputPath);
-    if (!await file.exists() || await file.length() == 0) {
-      await file.writeAsBytes(bytes, flush: true);
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      final file = File(outputPath);
+      if (!await file.exists() || await file.length() == 0) {
+        await file.writeAsBytes(bytes, flush: true);
+      }
     }
     return true;
   }
