@@ -87,6 +87,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _navIndex = 0;
   late PageController _pageController;
+  final GlobalKey<TransactionsTabState> _transactionsTabKey =
+      GlobalKey<TransactionsTabState>();
   bool _isFabExtended = true;
   double _lastScrollOffset = 0;
   static const double _scrollThreshold = 10.0;
@@ -342,6 +344,17 @@ class _HomeScreenState extends State<HomeScreen> {
               expandedHeight: 120.0,
               floating: false,
               pinned: true,
+              actions: _navIndex == 3
+                  ? [
+                      IconButton(
+                        icon: const Icon(Icons.picture_as_pdf_rounded),
+                        tooltip: AppStrings.exportPdf,
+                        onPressed: () => _transactionsTabKey.currentState
+                            ?.exportCurrentScopePdf(),
+                      ),
+                      const SizedBox(width: 4),
+                    ]
+                  : null,
               flexibleSpace: FlexibleSpaceBar(
                 title: Text(
                   _currentTitle,
@@ -410,6 +423,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             _wrapScrollListener(
               TransactionsTab(
+                key: _transactionsTabKey,
                 currency: widget.currency,
                 currencySymbol: widget.currencySymbol,
                 transactions: widget.transactions,
@@ -417,6 +431,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 categories: widget.categories,
                 onDeleteTransaction: widget.onDeleteTransaction,
                 onUpdateTransaction: widget.onUpdateTransaction,
+                onAddTransactionPressed: () =>
+                    _showAddTransactionDialog(context),
               ),
             ),
             _wrapScrollListener(
