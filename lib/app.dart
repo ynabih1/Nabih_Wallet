@@ -11,74 +11,74 @@ import 'package:wallet/manager/theme_manager.dart';
 class walletApp extends StatelessWidget {
   const walletApp({super.key});
 
-  static const ColorScheme _neutralLightScheme = ColorScheme(
+  static const ColorScheme _htmlLightScheme = ColorScheme(
     brightness: Brightness.light,
-    primary: Color(0xFF3F3F46),
+    primary: Color(0xFF5D5F5F),
     onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFE5E5E8),
-    onPrimaryContainer: Color(0xFF18181B),
-    secondary: Color(0xFF52525B),
+    primaryContainer: Color(0xFFE2E2E2),
+    onPrimaryContainer: Color(0xFF1A1C1C),
+    secondary: Color(0xFF5D5F5F),
     onSecondary: Color(0xFFFFFFFF),
-    secondaryContainer: Color(0xFFE4E4E8),
-    onSecondaryContainer: Color(0xFF18181B),
-    tertiary: Color(0xFF52525B),
+    secondaryContainer: Color(0xFFE4E2E3),
+    onSecondaryContainer: Color(0xFF1B1B1C),
+    tertiary: Color(0xFF5D5F5F),
     onTertiary: Color(0xFFFFFFFF),
-    tertiaryContainer: Color(0xFFE4E4E8),
-    onTertiaryContainer: Color(0xFF18181B),
-    error: Color(0xFFDC2626),
+    tertiaryContainer: Color(0xFFE4E2E3),
+    onTertiaryContainer: Color(0xFF1B1B1C),
+    error: Color(0xFFBA1A1A),
     onError: Color(0xFFFFFFFF),
-    errorContainer: Color(0xFFFEE2E2),
-    onErrorContainer: Color(0xFF7F1D1D),
-    surface: Color(0xFFFBFBFB),
-    onSurface: Color(0xFF161618),
-    onSurfaceVariant: Color(0xFF6B6B72),
+    errorContainer: Color(0xFFFFDAD6),
+    onErrorContainer: Color(0xFF410002),
+    surface: Color(0xFFFBF9F9),
+    onSurface: Color(0xFF1B1B1C),
+    onSurfaceVariant: Color(0xFF474748),
     surfaceContainerLowest: Color(0xFFFFFFFF),
-    surfaceContainerLow: Color(0xFFF3F3F5),
-    surfaceContainer: Color(0xFFEEEEF0),
-    surfaceContainerHigh: Color(0xFFE8E8EB),
-    surfaceContainerHighest: Color(0xFFE2E2E6),
-    outline: Color(0xFFD4D4D8),
-    outlineVariant: Color(0xFFE4E4E7),
+    surfaceContainerLow: Color(0xFFF5F3F3),
+    surfaceContainer: Color(0xFFEFECEC),
+    surfaceContainerHigh: Color(0xFFE9E7E7),
+    surfaceContainerHighest: Color(0xFFE5E2E2),
+    outline: Color(0xFF777778),
+    outlineVariant: Color(0xFFC7C6C7),
     shadow: Color(0x1A000000),
     scrim: Color(0x52000000),
-    inverseSurface: Color(0xFF1E1E20),
-    onInverseSurface: Color(0xFFF4F4F5),
-    inversePrimary: Color(0xFFD4D4D8),
+    inverseSurface: Color(0xFF303031),
+    onInverseSurface: Color(0xFFF2F0F0),
+    inversePrimary: Color(0xFFC6C6C7),
   );
 
-  static const ColorScheme _neutralDarkScheme = ColorScheme(
+  static const ColorScheme _htmlDarkScheme = ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFFE4E4E7),
-    onPrimary: Color(0xFF141416),
-    primaryContainer: Color(0xFF38383C),
-    onPrimaryContainer: Color(0xFFF4F4F5),
-    secondary: Color(0xFFA1A1AA),
-    onSecondary: Color(0xFF18181B),
-    secondaryContainer: Color(0xFF2E2E32),
-    onSecondaryContainer: Color(0xFFF4F4F5),
-    tertiary: Color(0xFFA1A1AA),
-    onTertiary: Color(0xFF18181B),
-    tertiaryContainer: Color(0xFF2E2E32),
-    onTertiaryContainer: Color(0xFFF4F4F5),
-    error: Color(0xFFF87171),
-    onError: Color(0xFF450A0A),
-    errorContainer: Color(0xFF4C1D1D),
-    onErrorContainer: Color(0xFFFECACA),
-    surface: Color(0xFF121213),
-    onSurface: Color(0xFFF4F4F5),
-    onSurfaceVariant: Color(0xFF9E9EA7),
-    surfaceContainerLowest: Color(0xFF0D0D0E),
-    surfaceContainerLow: Color(0xFF1B1B1D),
-    surfaceContainer: Color(0xFF222225),
-    surfaceContainerHigh: Color(0xFF2A2A2E),
-    surfaceContainerHighest: Color(0xFF323236),
-    outline: Color(0xFF3F3F45),
-    outlineVariant: Color(0xFF2C2C30),
+    primary: Color(0xFFC6C6C7),
+    onPrimary: Color(0xFF2F3131),
+    primaryContainer: Color(0xFF454747),
+    onPrimaryContainer: Color(0xFFE2E2E2),
+    secondary: Color(0xFFC7C6C7),
+    onSecondary: Color(0xFF2F3131),
+    secondaryContainer: Color(0xFF474748),
+    onSecondaryContainer: Color(0xFFE4E2E2),
+    tertiary: Color(0xFFC7C6C7),
+    onTertiary: Color(0xFF2F3131),
+    tertiaryContainer: Color(0xFF474748),
+    onTertiaryContainer: Color(0xFFE4E2E2),
+    error: Color(0xFFFFB4AB),
+    onError: Color(0xFF690005),
+    errorContainer: Color(0xFF93000A),
+    onErrorContainer: Color(0xFFFFDAD6),
+    surface: Color(0xFF131314),
+    onSurface: Color(0xFFE4E2E2),
+    onSurfaceVariant: Color(0xFFC7C6C7),
+    surfaceContainerLowest: Color(0xFF0E0E0F),
+    surfaceContainerLow: Color(0xFF1B1B1C),
+    surfaceContainer: Color(0xFF212122),
+    surfaceContainerHigh: Color(0xFF2B2B2C),
+    surfaceContainerHighest: Color(0xFF353435),
+    outline: Color(0xFF919091),
+    outlineVariant: Color(0xFF474748),
     shadow: Color(0x40000000),
     scrim: Color(0x73000000),
-    inverseSurface: Color(0xFFF4F4F5),
-    onInverseSurface: Color(0xFF18181B),
-    inversePrimary: Color(0xFF3F3F46),
+    inverseSurface: Color(0xFFE4E2E2),
+    onInverseSurface: Color(0xFF1B1B1C),
+    inversePrimary: Color(0xFF5D5F5F),
   );
 
   ThemeData _buildThemeData(ColorScheme colorScheme, Brightness brightness) {
@@ -86,15 +86,23 @@ class walletApp extends StatelessWidget {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: colorScheme.surface,
-      fontFamily: 'Outfit',
+      fontFamily: 'Cairo',
       textTheme: const TextTheme(
-        displayLarge: TextStyle(fontFamily: 'NoyhR'),
-        displayMedium: TextStyle(fontFamily: 'NoyhR'),
-        displaySmall: TextStyle(fontFamily: 'NoyhR'),
-        headlineLarge: TextStyle(fontFamily: 'NoyhR'),
-        headlineMedium: TextStyle(fontFamily: 'NoyhR'),
-        headlineSmall: TextStyle(fontFamily: 'NoyhR'),
-        titleLarge: TextStyle(fontFamily: 'NoyhR'),
+        displayLarge: TextStyle(fontFamily: 'Cairo'),
+        displayMedium: TextStyle(fontFamily: 'Cairo'),
+        displaySmall: TextStyle(fontFamily: 'Cairo'),
+        headlineLarge: TextStyle(fontFamily: 'Cairo'),
+        headlineMedium: TextStyle(fontFamily: 'Cairo'),
+        headlineSmall: TextStyle(fontFamily: 'Cairo'),
+        titleLarge: TextStyle(fontFamily: 'Cairo'),
+        titleMedium: TextStyle(fontFamily: 'Cairo'),
+        titleSmall: TextStyle(fontFamily: 'Cairo'),
+        bodyLarge: TextStyle(fontFamily: 'Cairo'),
+        bodyMedium: TextStyle(fontFamily: 'Cairo'),
+        bodySmall: TextStyle(fontFamily: 'Cairo'),
+        labelLarge: TextStyle(fontFamily: 'Cairo'),
+        labelMedium: TextStyle(fontFamily: 'Cairo'),
+        labelSmall: TextStyle(fontFamily: 'Cairo'),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: colorScheme.surface,
@@ -122,13 +130,13 @@ class walletApp extends StatelessWidget {
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
-              return colorScheme.primaryContainer;
+              return colorScheme.secondaryContainer;
             }
             return Colors.transparent;
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
-              return colorScheme.onPrimaryContainer;
+              return colorScheme.onSecondaryContainer;
             }
             return colorScheme.onSurface;
           }),
@@ -167,8 +175,8 @@ class walletApp extends StatelessWidget {
                 lightColorScheme = lightDynamic.harmonized();
                 darkColorScheme = darkDynamic.harmonized();
               } else {
-                lightColorScheme = _neutralLightScheme;
-                darkColorScheme = _neutralDarkScheme;
+                lightColorScheme = _htmlLightScheme;
+                darkColorScheme = _htmlDarkScheme;
               }
 
               return MaterialApp(
