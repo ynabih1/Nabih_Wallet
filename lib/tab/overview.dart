@@ -151,7 +151,6 @@ class OverviewTab extends StatelessWidget {
     return _isSavingsAccount(pairedIn);
   }
 
-  // Always derive starting budget from actual non-savings accounts
   double get _effectiveInitialBudget {
     if (accounts.isEmpty) return totalBudget;
     return accounts
@@ -252,7 +251,6 @@ class OverviewTab extends StatelessWidget {
     return (finalDay.difference(today).inDays + 1).clamp(1, 999999);
   }
 
-  // Never allow a negative base daily allowance from prior deficits
   double get _baseDailyAllowance {
     if (_isPastFinalDate || _daysLeft <= 0 || _balanceAtStartOfDay <= 0) {
       return 0;
@@ -341,10 +339,18 @@ class OverviewTab extends StatelessWidget {
     return balance;
   }
 
-  String _formatCurrency(double amount, {String? forceSign}) {
-    final formatted = NumberFormat('#,##0', 'en_US').format(amount.abs());
-    final sign = forceSign ?? (amount < 0 ? '-' : '');
-    return '\u200E$sign$formatted\u200E $currencySymbol';
+  String _formatCurrency(
+    BuildContext context,
+    double amount, {
+    String? forceSign,
+  }) {
+    return AppStrings.formatCurrency(
+      context,
+      amount,
+      currency,
+      currencySymbol,
+      forceSign: forceSign,
+    );
   }
 
   void _showDatePickerDialog(BuildContext context, ThemeData theme) async {
@@ -372,7 +378,7 @@ class OverviewTab extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (sheetCtx) => Container(
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -408,7 +414,7 @@ class OverviewTab extends StatelessWidget {
                     ),
                     IconButton(
                       icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => Navigator.pop(sheetCtx),
                     ),
                   ],
                 ),
@@ -423,6 +429,7 @@ class OverviewTab extends StatelessWidget {
                     children: [
                       if (!_isPastFinalDate) ...[
                         _buildExplanationRow(
+                          context,
                           theme,
                           AppStrings.baseDailyAllowance,
                           _baseDailyAllowance,
@@ -431,6 +438,7 @@ class OverviewTab extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         _buildExplanationRow(
+                          context,
                           theme,
                           AppStrings.rolloverFromPreviousDays,
                           _rolloverAmount,
@@ -439,6 +447,7 @@ class OverviewTab extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         _buildExplanationRow(
+                          context,
                           theme,
                           AppStrings.todaysIncome,
                           _todayIncome,
@@ -447,6 +456,7 @@ class OverviewTab extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         _buildExplanationRow(
+                          context,
                           theme,
                           AppStrings.todaysSpending,
                           -_todaySpent,
@@ -455,6 +465,7 @@ class OverviewTab extends StatelessWidget {
                         ),
                         const Divider(height: 24),
                         _buildExplanationRow(
+                          context,
                           theme,
                           AppStrings.remainingBudget,
                           remainingBudget,
@@ -464,6 +475,7 @@ class OverviewTab extends StatelessWidget {
                         ),
                       ] else ...[
                         _buildExplanationRow(
+                          context,
                           theme,
                           AppStrings.finalBalance,
                           _currentBalance,
@@ -473,6 +485,7 @@ class OverviewTab extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         _buildExplanationRow(
+                          context,
                           theme,
                           AppStrings.startingBudget,
                           _totalAvailableFunds,
@@ -536,6 +549,7 @@ class OverviewTab extends StatelessWidget {
   }
 
   Widget _buildExplanationRow(
+    BuildContext context,
     ThemeData theme,
     String label,
     double amount,
@@ -563,7 +577,7 @@ class OverviewTab extends StatelessWidget {
           ),
         ),
         Text(
-          _formatCurrency(amount),
+          _formatCurrency(context, amount),
           style: theme.textTheme.bodyLarge?.copyWith(
             fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
             color: amount < 0 ? Colors.red : color,
@@ -676,7 +690,7 @@ class OverviewTab extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    _formatCurrency(transaction.amount),
+                    _formatCurrency(context, transaction.amount),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: transaction.isIncome ? Colors.green : Colors.red,
@@ -721,6 +735,11 @@ class OverviewTab extends StatelessWidget {
       text: NumberFormat('#,##0', 'en_US').format(transaction.amount),
     );
     final noteController = TextEditingController(text: transaction.note);
+    final displaySymbol = AppStrings.localizedCurrencySymbol(
+      context,
+      currency,
+      currencySymbol,
+    );
 
     String transactionType = _isTransferTransaction(transaction)
         ? 'transfer'
@@ -826,7 +845,7 @@ class OverviewTab extends StatelessWidget {
                           decoration: InputDecoration(
                             border: InputBorder.none,
                             hintText: '0',
-                            prefixText: '$currencySymbol ',
+                            prefixText: '$displaySymbol ',
                             prefixStyle: theme.textTheme.displaySmall?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: theme.colorScheme.primary,
@@ -1053,7 +1072,7 @@ class OverviewTab extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         _buildTransactionsList(theme, context, latestTransactions),
-        const SizedBox(height: 100),
+        const SizedBox(height: 140),
       ],
     );
   }
@@ -1084,7 +1103,7 @@ class OverviewTab extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _formatCurrency(_currentBalance),
+                      _formatCurrency(context, _currentBalance),
                       style: theme.textTheme.displaySmall?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: theme.colorScheme.onSurface,
@@ -1094,7 +1113,7 @@ class OverviewTab extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       AppStrings.format(AppStrings.ofBudget, [
-                        _formatCurrency(_totalAvailableFunds),
+                        _formatCurrency(context, _totalAvailableFunds),
                       ]),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -1135,7 +1154,7 @@ class OverviewTab extends StatelessWidget {
                       Text(
                         _isPastFinalDate
                             ? '${AppStrings.ended} • ${_formatShortDate(context, finalDate)}'
-                            : '$_daysLeft ${_daysLeft == 1 ? AppStrings.day : AppStrings.days}',
+                            : AppStrings.formatDaysCount(context, _daysLeft),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: _isPastFinalDate
                               ? theme.colorScheme.onErrorContainer
@@ -1200,7 +1219,7 @@ class OverviewTab extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _formatCurrency(val),
+                        _formatCurrency(context, val),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: color,
@@ -1269,7 +1288,7 @@ class OverviewTab extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                _formatCurrency(_currentBalance),
+                _formatCurrency(context, _currentBalance),
                 style: theme.textTheme.headlineLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -1281,6 +1300,57 @@ class OverviewTab extends StatelessWidget {
                     : AppStrings.overspent,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // If no initial balance or income has been configured yet, show today's spending with a helpful hint
+    if (_totalAvailableFunds <= 0) {
+      return InkWell(
+        onTap: onNavigateToAccounts,
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            color: theme.colorScheme.secondaryContainer.withOpacity(0.45),
+          ),
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    AppStrings.todaysSpending,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  Icon(
+                    Icons.account_balance_wallet_outlined,
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _formatCurrency(context, _todaySpent),
+                style: theme.textTheme.headlineLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                AppStrings.setBudgetHint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -1324,14 +1394,14 @@ class OverviewTab extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              _formatCurrency(remainingBudget),
+              _formatCurrency(context, remainingBudget),
               style: theme.textTheme.headlineLarge?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              '${AppStrings.todaysSpending}: ${_formatCurrency(_todaySpent)}',
+              '${AppStrings.todaysSpending}: ${_formatCurrency(context, _todaySpent)}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -1419,7 +1489,7 @@ class OverviewTab extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    _formatCurrency(balance),
+                    _formatCurrency(context, balance),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -1522,6 +1592,7 @@ class OverviewTab extends StatelessWidget {
                     const SizedBox(width: 12),
                     Text(
                       _formatCurrency(
+                        context,
                         transaction.amount,
                         forceSign: transaction.isIncome ? '+' : '-',
                       ),
