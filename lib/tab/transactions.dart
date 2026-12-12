@@ -33,6 +33,21 @@ class TransactionsTab extends StatefulWidget {
 class _TransactionsTabState extends State<TransactionsTab> {
   String _selectedPeriod = 'month';
 
+  static const _arabicMonths = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
+
   Category _getCategoryById(String categoryId) {
     return widget.categories.firstWhere(
       (c) => c.id == categoryId,
@@ -62,10 +77,26 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
-  String _formatCurrency(double amount) {
+  String _formatCurrency(double amount, {String? forceSign}) {
     final formatted = NumberFormat('#,##0', 'en_US').format(amount.abs());
-    final sign = amount < 0 ? '-' : '';
-    return '$sign$formatted ${widget.currencySymbol}';
+    final sign = forceSign ?? (amount < 0 ? '-' : '');
+    return '\u200E$sign$formatted\u200E ${widget.currencySymbol}';
+  }
+
+  String _formatShortDate(BuildContext context, DateTime date) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    if (isAr) {
+      return '${date.day} ${_arabicMonths[date.month - 1]}';
+    }
+    return DateFormat('MMM d', 'en_US').format(date);
+  }
+
+  String _formatFullDate(BuildContext context, DateTime date) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    if (isAr) {
+      return '${date.day} ${_arabicMonths[date.month - 1]} ${date.year}';
+    }
+    return DateFormat('MMM d, y', 'en_US').format(date);
   }
 
   bool _isTransferTransaction(Transaction transaction) =>
@@ -75,9 +106,8 @@ class _TransactionsTabState extends State<TransactionsTab> {
     final now = DateTime.now();
     switch (_selectedPeriod) {
       case 'month':
-        final monthAgo = DateTime(now.year, now.month - 1, now.day);
         return widget.transactions
-            .where((t) => t.date.isAfter(monthAgo))
+            .where((t) => t.date.year == now.year && t.date.month == now.month)
             .toList();
       default:
         return widget.transactions.toList();
@@ -689,7 +719,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                             ),
                           ),
                           Text(
-                            ' • ${DateFormat('MMM d').format(transaction.date)}',
+                            ' • ${_formatShortDate(context, transaction.date)}',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -718,7 +748,10 @@ class _TransactionsTabState extends State<TransactionsTab> {
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  '${transaction.isIncome ? '+' : '-'}${_formatCurrency(transaction.amount)}',
+                  _formatCurrency(
+                    transaction.amount,
+                    forceSign: transaction.isIncome ? '+' : '-',
+                  ),
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: isTransfer
@@ -860,7 +893,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                           ),
                         ),
                         Text(
-                          DateFormat('MMM d, y').format(transaction.date),
+                          _formatFullDate(context, transaction.date),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -1026,10 +1059,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                             ),
                             contentPadding: EdgeInsets.zero,
                           ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            ThousandsSeparatorInputFormatter(),
-                          ],
+                          inputFormatters: [ThousandsSeparatorInputFormatter()],
                         ),
                       ],
                     ),
@@ -1120,7 +1150,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            DateFormat('EEEE, MMM d, y').format(selectedDate),
+                            _formatFullDate(context, selectedDate),
                             style: theme.textTheme.bodyLarge,
                           ),
                         ),
@@ -1164,11 +1194,11 @@ class _TransactionsTabState extends State<TransactionsTab> {
                       flex: 2,
                       child: FilledButton(
                         onPressed: () {
-                          final clean = amountController.text.replaceAll(
-                            ',',
-                            '',
-                          );
+                          final clean = ThousandsSeparatorInputFormatter
+                              .normalizeDigits(amountController.text);
                           if (clean.isEmpty) return;
+                          final amount = double.tryParse(clean);
+                          if (amount == null) return;
                           final transferCat = widget.categories.firstWhere(
                             (c) => c.name == 'Transfer',
                             orElse: () => selectedCategory,
@@ -1176,7 +1206,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                           widget.onUpdateTransaction(
                             Transaction(
                               id: transaction.id,
-                              amount: double.parse(clean),
+                              amount: amount,
                               isIncome: transactionType == 'income',
                               date: selectedDate,
                               accountId: selectedAccount.id,
