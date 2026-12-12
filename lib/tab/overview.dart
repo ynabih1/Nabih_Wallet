@@ -53,6 +53,8 @@ class OverviewTab extends StatelessWidget {
     this.onDebugDateChange,
   });
 
+  DateTime get _now => debugCurrentDate ?? DateTime.now();
+
   Category _getCategoryById(String categoryId) {
     return categories.firstWhere(
       (c) => c.id == categoryId,
@@ -115,7 +117,7 @@ class OverviewTab extends StatelessWidget {
   }
 
   bool _isTransferTransaction(Transaction transaction) =>
-      _getCategoryById(transaction.categoryId).name == 'Transfer';
+      _getCategoryById(transaction.categoryId).name.toLowerCase() == 'transfer';
 
   bool _isSavingsAccount(Transaction transaction) {
     try {
@@ -149,19 +151,56 @@ class OverviewTab extends StatelessWidget {
     return _isSavingsAccount(pairedIn);
   }
 
-  double get _currentBalance {
-    double balance = totalBudget;
-    for (final t in transactions) {
-      if (!_shouldCountForBudget(t)) continue;
-      balance += t.isIncome ? t.amount : -t.amount;
-    }
-    return balance;
+  // Always derive starting budget from actual non-savings accounts
+  double get _effectiveInitialBudget {
+    if (accounts.isEmpty) return totalBudget;
+    return accounts
+        .where((a) => a.type != AccountType.savings)
+        .fold(0.0, (sum, a) => sum + a.initialBalance);
+  }
+
+  double get _allTimeIncome => transactions
+      .where((t) => t.isIncome && _shouldCountForBudget(t))
+      .fold(0.0, (sum, t) => sum + t.amount);
+
+  double get _allTimeSpent => transactions
+      .where((t) => !t.isIncome && _shouldCountForBudget(t))
+      .fold(0.0, (sum, t) => sum + t.amount);
+
+  double get _totalAvailableFunds => _effectiveInitialBudget + _allTimeIncome;
+
+  double get _currentBalance => _totalAvailableFunds - _allTimeSpent;
+
+  double get _monthIncome {
+    final now = _now;
+    return transactions
+        .where(
+          (t) =>
+              t.isIncome &&
+              _shouldCountForBudget(t) &&
+              t.date.year == now.year &&
+              t.date.month == now.month,
+        )
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  double get _monthSpent {
+    final now = _now;
+    return transactions
+        .where(
+          (t) =>
+              !t.isIncome &&
+              _shouldCountForBudget(t) &&
+              t.date.year == now.year &&
+              t.date.month == now.month,
+        )
+        .fold(0.0, (sum, t) => sum + t.amount);
   }
 
   double get _balanceAtStartOfDay {
-    final now = DateTime.now();
+    final now = _now;
     final today = DateTime(now.year, now.month, now.day);
-    double balance = totalBudget;
+    double balance = _effectiveInitialBudget;
     for (final t in transactions) {
       final tDate = DateTime(t.date.year, t.date.month, t.date.day);
       if (!tDate.isBefore(today) || !_shouldCountForBudget(t)) continue;
@@ -171,7 +210,7 @@ class OverviewTab extends StatelessWidget {
   }
 
   double get _todaySpent {
-    final today = DateTime.now();
+    final today = _now;
     return transactions
         .where(
           (t) =>
@@ -185,7 +224,7 @@ class OverviewTab extends StatelessWidget {
   }
 
   double get _todayIncome {
-    final today = DateTime.now();
+    final today = _now;
     return transactions
         .where(
           (t) =>
@@ -199,31 +238,41 @@ class OverviewTab extends StatelessWidget {
   }
 
   bool get _isPastFinalDate {
-    final now = DateTime.now();
+    final now = _now;
     final today = DateTime(now.year, now.month, now.day);
     final finalDay = DateTime(finalDate.year, finalDate.month, finalDate.day);
     return today.isAfter(finalDay);
   }
 
-  int get _daysLeft => _isPastFinalDate
-      ? 0
-      : finalDate.difference(DateTime.now()).inDays.clamp(1, 999999);
+  int get _daysLeft {
+    if (_isPastFinalDate) return 0;
+    final now = _now;
+    final today = DateTime(now.year, now.month, now.day);
+    final finalDay = DateTime(finalDate.year, finalDate.month, finalDate.day);
+    return (finalDay.difference(today).inDays + 1).clamp(1, 999999);
+  }
 
-  double get _baseDailyAllowance =>
-      (_isPastFinalDate || _daysLeft <= 0) ? 0 : _balanceAtStartOfDay / _daysLeft;
+  // Never allow a negative base daily allowance from prior deficits
+  double get _baseDailyAllowance {
+    if (_isPastFinalDate || _daysLeft <= 0 || _balanceAtStartOfDay <= 0) {
+      return 0;
+    }
+    return _balanceAtStartOfDay / _daysLeft;
+  }
 
   double get _totalSurplusBeforeToday {
-    if (transactions.isEmpty) return 0;
-    final now = DateTime.now();
+    if (transactions.isEmpty || _balanceAtStartOfDay <= 0) return 0;
+    final now = _now;
     final today = DateTime(now.year, now.month, now.day);
+    final monthStart = DateTime(now.year, now.month, 1);
 
-    final beforeToday = transactions.where((t) {
+    final beforeTodayInMonth = transactions.where((t) {
       final tDate = DateTime(t.date.year, t.date.month, t.date.day);
-      return tDate.isBefore(today);
+      return !tDate.isBefore(monthStart) && tDate.isBefore(today);
     });
-    if (beforeToday.isEmpty) return 0;
+    if (beforeTodayInMonth.isEmpty) return 0;
 
-    final earliest = beforeToday
+    final earliest = beforeTodayInMonth
         .reduce((a, b) => a.date.isBefore(b.date) ? a : b)
         .date;
     DateTime checkDate = DateTime(earliest.year, earliest.month, earliest.day);
@@ -242,12 +291,13 @@ class OverviewTab extends StatelessWidget {
           .where((t) => t.isIncome && _shouldCountForBudget(t))
           .fold(0.0, (s, t) => s + t.amount);
 
-      final daysLeftThen = finalDate
-          .difference(checkDate)
-          .inDays
-          .clamp(1, 999999);
+      final finalDay = DateTime(finalDate.year, finalDate.month, finalDate.day);
+      final daysLeftThen = (finalDay.difference(checkDate).inDays + 1).clamp(
+        1,
+        999999,
+      );
 
-      double balStart = totalBudget;
+      double balStart = _effectiveInitialBudget;
       for (final t in transactions) {
         final d = DateTime(t.date.year, t.date.month, t.date.day);
         if (d.isBefore(checkDate) && _shouldCountForBudget(t)) {
@@ -255,7 +305,9 @@ class OverviewTab extends StatelessWidget {
         }
       }
 
-      final dayAllowance = daysLeftThen > 0 ? balStart / daysLeftThen : 0.0;
+      final dayAllowance = (balStart > 0 && daysLeftThen > 0)
+          ? balStart / daysLeftThen
+          : 0.0;
       totalSurplus += dayAllowance + dayIncome - daySpent;
       if (totalSurplus < 0) totalSurplus = 0;
       checkDate = checkDate.add(const Duration(days: 1));
@@ -264,13 +316,15 @@ class OverviewTab extends StatelessWidget {
   }
 
   double get _rolloverAmount {
-    if (_isPastFinalDate) return 0;
+    if (_isPastFinalDate || _baseDailyAllowance <= 0) return 0;
     final total = _totalSurplusBeforeToday;
     return total <= 0 ? 0 : total.clamp(0, _baseDailyAllowance).toDouble();
   }
 
   double get _distributedExcess {
-    if (_daysLeft <= 1 || _isPastFinalDate) return 0;
+    if (_daysLeft <= 1 || _isPastFinalDate || _baseDailyAllowance <= 0) {
+      return 0;
+    }
     final excess = _totalSurplusBeforeToday - _baseDailyAllowance;
     return excess > 0 ? excess / (_daysLeft - 1) : 0;
   }
@@ -296,11 +350,9 @@ class OverviewTab extends StatelessWidget {
   void _showDatePickerDialog(BuildContext context, ThemeData theme) async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: finalDate.isBefore(DateTime.now())
-          ? DateTime.now()
-          : finalDate,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 3650)),
+      initialDate: finalDate.isBefore(_now) ? _now : finalDate,
+      firstDate: _now,
+      lastDate: _now.add(const Duration(days: 3650)),
       builder: (context, child) => Theme(data: theme, child: child!),
     );
     if (picked != null && picked != finalDate && onUpdateFinalDate != null) {
@@ -423,7 +475,7 @@ class OverviewTab extends StatelessWidget {
                         _buildExplanationRow(
                           theme,
                           AppStrings.startingBudget,
-                          totalBudget,
+                          _totalAvailableFunds,
                           Icons.monetization_on,
                           theme.colorScheme.primary,
                         ),
@@ -979,7 +1031,9 @@ class OverviewTab extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       children: [
         _buildBalanceHeader(theme, context),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
+        _buildMonthQuickStats(theme, context),
+        const SizedBox(height: 10),
         _buildDailySpendingCard(theme, context),
         const SizedBox(height: 20),
         _buildSectionHeader(
@@ -1005,8 +1059,8 @@ class OverviewTab extends StatelessWidget {
   }
 
   Widget _buildBalanceHeader(ThemeData theme, BuildContext context) {
-    final progress = totalBudget > 0
-        ? (_currentBalance / totalBudget).clamp(0.0, 1.0)
+    final progress = _totalAvailableFunds > 0
+        ? (_currentBalance / _totalAvailableFunds).clamp(0.0, 1.0)
         : 0.0;
 
     return Padding(
@@ -1040,7 +1094,7 @@ class OverviewTab extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       AppStrings.format(AppStrings.ofBudget, [
-                        _formatCurrency(totalBudget),
+                        _formatCurrency(_totalAvailableFunds),
                       ]),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -1106,6 +1160,79 @@ class OverviewTab extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildMonthQuickStats(ThemeData theme, BuildContext context) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final monthSpentLabel = isAr ? 'مصروف الشهر' : 'This Month Spent';
+    final monthIncomeLabel = isAr ? 'دخل الشهر' : 'This Month Income';
+
+    Widget tile(String label, double val, IconData icon, Color color) {
+      return Expanded(
+        child: Material(
+          color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, color: color, size: 18),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _formatCurrency(val),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: color,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        tile(
+          monthSpentLabel,
+          _monthSpent,
+          Icons.trending_down_rounded,
+          Colors.red,
+        ),
+        const SizedBox(width: 8),
+        tile(
+          monthIncomeLabel,
+          _monthIncome,
+          Icons.trending_up_rounded,
+          Colors.green,
+        ),
+      ],
     );
   }
 
@@ -1175,7 +1302,7 @@ class OverviewTab extends StatelessWidget {
               ? theme.colorScheme.errorContainer.withOpacity(0.3)
               : theme.colorScheme.primaryContainer.withOpacity(0.3),
         ),
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1195,11 +1322,18 @@ class OverviewTab extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Text(
               _formatCurrency(remainingBudget),
               style: theme.textTheme.headlineLarge?.copyWith(
                 fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${AppStrings.todaysSpending}: ${_formatCurrency(_todaySpent)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ],
