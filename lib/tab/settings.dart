@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
@@ -265,7 +266,7 @@ class _SettingsTabState extends State<SettingsTab> {
                   Icons.chevron_right,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
-                onTap: () => _handleExport(context),
+                onTap: () => _showExportOptionsSheet(context),
               ),
               Divider(
                 height: 1,
@@ -1196,24 +1197,173 @@ class _SettingsTabState extends State<SettingsTab> {
     );
   }
 
-  Future<void> _handleExport(BuildContext context) async {
-    bool dialogOpen = false;
+  void _showExportOptionsSheet(BuildContext context) {
+    if (widget.onExportData == null) {
+      _showErrorSnackBar(context, AppStrings.exportFunctionNotAvailable);
+      return;
+    }
+
+    final theme = Theme.of(context);
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    bool isWorking = false;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (context, setModalState) => Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _dragHandle(theme),
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.green.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(
+                          Icons.backup_outlined,
+                          color: Colors.green,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppStrings.exportData,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              AppStrings.saveDataBackup,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  if (isWorking)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              setModalState(() => isWorking = true);
+                              await _exportToDevice(sheetCtx, isAr);
+                            },
+                            icon: const Icon(Icons.save_alt_rounded),
+                            label: Text(isAr ? 'حفظ على الجهاز' : 'Save File'),
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              setModalState(() => isWorking = true);
+                              await _shareBackupFile(sheetCtx);
+                            },
+                            icon: const Icon(Icons.share_rounded),
+                            label: Text(isAr ? 'مشاركة' : 'Share'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exportToDevice(BuildContext sheetCtx, bool isAr) async {
     try {
-      if (widget.onExportData == null) {
-        _showErrorSnackBar(context, AppStrings.exportFunctionNotAvailable);
-        return;
-      }
-      dialogOpen = true;
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => const Center(child: CircularProgressIndicator()),
-      );
       final jsonData = await widget.onExportData!();
-      if (context.mounted && dialogOpen) {
-        Navigator.pop(context);
-        dialogOpen = false;
+      final bytes = Uint8List.fromList(utf8.encode(jsonData));
+      final timestamp = DateTime.now()
+          .toIso8601String()
+          .split('.')[0]
+          .replaceAll(':', '-');
+      final fileName = 'nabih_wallet_backup_$timestamp.json';
+
+      final outputPath = await FilePicker.platform.saveFile(
+        dialogTitle: isAr ? 'حفظ النسخة الاحتياطية' : 'Save Backup File',
+        fileName: fileName,
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        bytes: bytes,
+      );
+
+      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+
+      if (outputPath != null) {
+        if (!Platform.isAndroid && !Platform.isIOS) {
+          final file = File(outputPath);
+          if (!await file.exists() || await file.length() == 0) {
+            await file.writeAsBytes(bytes, flush: true);
+          }
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(AppStrings.dataExportedSuccess),
+              backgroundColor: Colors.green,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
       }
+    } catch (e) {
+      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+      if (mounted) {
+        _showErrorSnackBar(
+          context,
+          AppStrings.format(AppStrings.exportFailed, [e.toString()]),
+        );
+      }
+    }
+  }
+
+  Future<void> _shareBackupFile(BuildContext sheetCtx) async {
+    try {
+      final jsonData = await widget.onExportData!();
       final directory = await getTemporaryDirectory();
       final timestamp = DateTime.now()
           .toIso8601String()
@@ -1223,12 +1373,13 @@ class _SettingsTabState extends State<SettingsTab> {
         '${directory.path}/nabih_wallet_backup_$timestamp.json',
       );
       await file.writeAsString(jsonData);
+      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
       await Share.shareXFiles(
         [XFile(file.path)],
         subject: 'Nabih Wallet Backup',
         text: 'Nabih Wallet financial data backup',
       );
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(AppStrings.dataExportedSuccess),
@@ -1237,8 +1388,8 @@ class _SettingsTabState extends State<SettingsTab> {
         );
       }
     } catch (e) {
-      if (context.mounted) {
-        if (dialogOpen) Navigator.of(context).pop();
+      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+      if (mounted) {
         _showErrorSnackBar(
           context,
           AppStrings.format(AppStrings.exportFailed, [e.toString()]),
