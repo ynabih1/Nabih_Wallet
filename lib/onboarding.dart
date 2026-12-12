@@ -87,7 +87,7 @@ class _OnboardingStrings {
   String get days30 => isAr ? '30 يوماً' : '30 Days';
   String get endOfMonth => isAr ? 'نهاية الشهر' : 'End of Month';
   String daysFromNow(int days) =>
-      isAr ? 'بعد $days يوم من الآن' : '$days days from now';
+      isAr ? 'بعد $days يوماً من الآن' : '$days days from now';
 
   String get back => isAr ? 'السابق' : 'Back';
   String get next => isAr ? 'التالي' : 'Next';
@@ -253,6 +253,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                   _AccountsPage(
                     strings: s,
                     accounts: _accounts,
+                    selectedCurrency: _selectedCurrency,
                     selectedSymbol: _selectedSymbol,
                     onAccountsChanged: (list) {
                       setState(() {
@@ -531,6 +532,11 @@ class _CurrencyPage extends StatelessWidget {
               itemBuilder: (context, index) {
                 final item = _currencies[index];
                 final isSelected = selectedCurrency == item['code'];
+                final displaySym = AppStrings.localizedCurrencySymbol(
+                  context,
+                  item['code']!,
+                  item['symbol']!,
+                );
 
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
@@ -561,13 +567,13 @@ class _CurrencyPage extends StatelessWidget {
                               ),
                               child: Center(
                                 child: Text(
-                                  item['symbol']!,
+                                  displaySym,
                                   style: TextStyle(
                                     color: isSelected
                                         ? theme.colorScheme.onSecondaryContainer
                                         : theme.colorScheme.onSurfaceVariant,
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 16,
+                                    fontSize: 15,
                                   ),
                                 ),
                               ),
@@ -615,12 +621,14 @@ class _CurrencyPage extends StatelessWidget {
 class _AccountsPage extends StatefulWidget {
   final _OnboardingStrings strings;
   final List<Account> accounts;
+  final String selectedCurrency;
   final String selectedSymbol;
   final Function(List<Account>) onAccountsChanged;
 
   const _AccountsPage({
     required this.strings,
     required this.accounts,
+    required this.selectedCurrency,
     required this.selectedSymbol,
     required this.onAccountsChanged,
   });
@@ -639,13 +647,18 @@ class _AccountsPageState extends State<_AccountsPage> {
   }
 
   void _openAddEditSheet({Account? account, int? index}) {
+    final displaySym = AppStrings.localizedCurrencySymbol(
+      context,
+      widget.selectedCurrency,
+      widget.selectedSymbol,
+    );
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _AddEditAccountSheet(
         strings: widget.strings,
-        selectedSymbol: widget.selectedSymbol,
+        selectedSymbol: displaySym,
         account: account,
         onSave: (saved) {
           setState(() {
@@ -815,7 +828,12 @@ class _AccountsPageState extends State<_AccountsPage> {
                                     ),
                                   ),
                                   Text(
-                                    '\u200E${NumberFormat('#,##0', 'en_US').format(account.initialBalance)}\u200E ${widget.selectedSymbol}',
+                                    AppStrings.formatCurrency(
+                                      context,
+                                      account.initialBalance,
+                                      widget.selectedCurrency,
+                                      widget.selectedSymbol,
+                                    ),
                                     style: theme.textTheme.titleSmall?.copyWith(
                                       fontWeight: FontWeight.bold,
                                       color: theme.colorScheme.primary,
