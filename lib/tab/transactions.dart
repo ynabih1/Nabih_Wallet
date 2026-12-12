@@ -309,7 +309,7 @@ class TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
-  // ── Scoped PDF Export Sheet (Save or Share directly for active scope) ─────
+  // ── Scoped PDF Export Sheet ──────────────────────────────────────────────
 
   void _showPdfExportSheet(
     BuildContext hostContext, {
@@ -440,7 +440,7 @@ class TransactionsTabState extends State<TransactionsTab> {
 
           return Container(
             decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
+              color: theme.colorScheme.surfaceContainerLow,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(28),
               ),
@@ -728,7 +728,7 @@ class TransactionsTabState extends State<TransactionsTab> {
     VoidCallback? onTap,
   }) {
     return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -790,7 +790,7 @@ class TransactionsTabState extends State<TransactionsTab> {
         : theme.colorScheme.onSurface;
 
     return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
       borderRadius: BorderRadius.circular(16),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -844,7 +844,7 @@ class TransactionsTabState extends State<TransactionsTab> {
     final total = breakdown.values.fold(0.0, (s, v) => s + v.amount);
 
     return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -951,7 +951,7 @@ class TransactionsTabState extends State<TransactionsTab> {
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Material(
-            color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+            color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
             borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -1037,7 +1037,7 @@ class TransactionsTabState extends State<TransactionsTab> {
 
   Widget _buildInfoCard(ThemeData theme, String message) {
     return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.35),
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.4),
       borderRadius: BorderRadius.circular(18),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
@@ -1067,7 +1067,7 @@ class TransactionsTabState extends State<TransactionsTab> {
               width: 76,
               height: 76,
               decoration: BoxDecoration(
-                color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+                color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
                 borderRadius: BorderRadius.circular(24),
               ),
               child: Icon(
@@ -1120,7 +1120,7 @@ class TransactionsTabState extends State<TransactionsTab> {
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => Container(
         decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
+          color: theme.colorScheme.surfaceContainerLow,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SafeArea(
@@ -1244,6 +1244,7 @@ class TransactionsTabState extends State<TransactionsTab> {
             },
             style: FilledButton.styleFrom(
               backgroundColor: theme.colorScheme.error,
+              foregroundColor: theme.colorScheme.onError,
             ),
             child: Text(AppStrings.delete),
           ),
@@ -1267,9 +1268,7 @@ class TransactionsTabState extends State<TransactionsTab> {
     );
     final messenger = ScaffoldMessenger.of(hostContext);
 
-    String transactionType = _isTransferTransaction(transaction)
-        ? 'transfer'
-        : (transaction.isIncome ? 'income' : 'expense');
+    String transactionType = transaction.isIncome ? 'income' : 'expense';
     Account selectedAccount = _getAccountById(transaction.accountId);
     Category selectedCategory = _getCategoryById(transaction.categoryId);
     DateTime selectedDate = transaction.date;
@@ -1282,7 +1281,7 @@ class TransactionsTabState extends State<TransactionsTab> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (context, setDialogState) => Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            color: theme.colorScheme.surfaceContainerLow,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           padding: EdgeInsets.only(
@@ -1312,42 +1311,38 @@ class TransactionsTabState extends State<TransactionsTab> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                SegmentedButton<String>(
-                  segments: [
-                    ButtonSegment(
-                      value: 'expense',
-                      label: Text(AppStrings.expense),
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    ButtonSegment(
-                      value: 'income',
-                      label: Text(AppStrings.income),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                    ButtonSegment(
-                      value: 'transfer',
-                      label: Text(AppStrings.transfer),
-                      icon: const Icon(Icons.swap_horiz),
-                    ),
-                  ],
-                  selected: {transactionType},
-                  onSelectionChanged: (v) {
-                    setDialogState(() {
-                      transactionType = v.first;
-                      if (transactionType != 'transfer') {
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<String>(
+                    segments: [
+                      ButtonSegment(
+                        value: 'expense',
+                        label: Text(AppStrings.expense),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      ButtonSegment(
+                        value: 'income',
+                        label: Text(AppStrings.income),
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                    selected: {transactionType},
+                    onSelectionChanged: (v) {
+                      setDialogState(() {
+                        transactionType = v.first;
                         selectedCategory = widget.categories.firstWhere(
                           (c) =>
                               c.isExpense != (transactionType == 'income') &&
                               c.name != 'Transfer',
                           orElse: () => widget.categories.first,
                         );
-                      }
-                    });
-                  },
+                      });
+                    },
+                  ),
                 ),
                 const SizedBox(height: 24),
                 Material(
-                  color: theme.colorScheme.secondaryContainer,
+                  color: theme.colorScheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(20),
                   child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -1357,7 +1352,7 @@ class TransactionsTabState extends State<TransactionsTab> {
                         Text(
                           AppStrings.amount,
                           style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.onSecondaryContainer,
+                            color: theme.colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -1374,7 +1369,7 @@ class TransactionsTabState extends State<TransactionsTab> {
                             prefixText: '$displaySymbol ',
                             prefixStyle: theme.textTheme.displaySmall?.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.primary,
+                              color: theme.colorScheme.onSurface,
                             ),
                             contentPadding: EdgeInsets.zero,
                           ),
@@ -1396,49 +1391,65 @@ class TransactionsTabState extends State<TransactionsTab> {
                   spacing: 8,
                   runSpacing: 8,
                   children: widget.accounts.map((acc) {
+                    final selected = selectedAccount.id == acc.id;
                     return FilterChip(
-                      selected: selectedAccount.id == acc.id,
+                      selected: selected,
+                      showCheckmark: false,
                       label: Text(acc.name),
                       avatar: Icon(acc.icon, size: 16, color: acc.color),
+                      backgroundColor: Colors.transparent,
+                      selectedColor: theme.colorScheme.primaryContainer,
+                      side: BorderSide(
+                        color: selected
+                            ? Colors.transparent
+                            : theme.colorScheme.outlineVariant,
+                      ),
                       onSelected: (s) {
                         if (s) setDialogState(() => selectedAccount = acc);
                       },
                     );
                   }).toList(),
                 ),
-                if (transactionType != 'transfer') ...[
-                  const SizedBox(height: 20),
-                  Text(
-                    AppStrings.category,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                const SizedBox(height: 20),
+                Text(
+                  AppStrings.category,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: widget.categories
-                        .where(
-                          (c) =>
-                              c.isExpense != (transactionType == 'income') &&
-                              c.name != 'Transfer',
-                        )
-                        .map((cat) {
-                          return FilterChip(
-                            selected: selectedCategory.id == cat.id,
-                            label: Text(cat.name),
-                            avatar: Icon(cat.icon, size: 16, color: cat.color),
-                            onSelected: (s) {
-                              if (s) {
-                                setDialogState(() => selectedCategory = cat);
-                              }
-                            },
-                          );
-                        })
-                        .toList(),
-                  ),
-                ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: widget.categories
+                      .where(
+                        (c) =>
+                            c.isExpense != (transactionType == 'income') &&
+                            c.name != 'Transfer',
+                      )
+                      .map((cat) {
+                        final selected = selectedCategory.id == cat.id;
+                        return FilterChip(
+                          selected: selected,
+                          showCheckmark: false,
+                          label: Text(cat.name),
+                          avatar: Icon(cat.icon, size: 16, color: cat.color),
+                          backgroundColor: Colors.transparent,
+                          selectedColor: theme.colorScheme.primaryContainer,
+                          side: BorderSide(
+                            color: selected
+                                ? Colors.transparent
+                                : theme.colorScheme.outlineVariant,
+                          ),
+                          onSelected: (s) {
+                            if (s) {
+                              setDialogState(() => selectedCategory = cat);
+                            }
+                          },
+                        );
+                      })
+                      .toList(),
+                ),
                 const SizedBox(height: 20),
                 InkWell(
                   onTap: () async {
@@ -1456,14 +1467,14 @@ class TransactionsTabState extends State<TransactionsTab> {
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest,
+                      color: theme.colorScheme.surfaceContainerHigh,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       children: [
                         Icon(
                           Icons.calendar_today,
-                          color: theme.colorScheme.primary,
+                          color: theme.colorScheme.onSurfaceVariant,
                           size: 20,
                         ),
                         const SizedBox(width: 12),
@@ -1484,7 +1495,7 @@ class TransactionsTabState extends State<TransactionsTab> {
                   decoration: InputDecoration(
                     labelText: AppStrings.noteOptional,
                     filled: true,
-                    fillColor: theme.colorScheme.surfaceContainerHighest,
+                    fillColor: theme.colorScheme.surfaceContainerHigh,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide.none,
@@ -1502,7 +1513,7 @@ class TransactionsTabState extends State<TransactionsTab> {
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         child: Text(AppStrings.cancel),
@@ -1518,10 +1529,7 @@ class TransactionsTabState extends State<TransactionsTab> {
                           if (clean.isEmpty) return;
                           final amount = double.tryParse(clean);
                           if (amount == null || amount <= 0) return;
-                          final transferCat = widget.categories.firstWhere(
-                            (c) => c.name == 'Transfer',
-                            orElse: () => selectedCategory,
-                          );
+
                           widget.onUpdateTransaction(
                             Transaction(
                               id: transaction.id,
@@ -1529,9 +1537,7 @@ class TransactionsTabState extends State<TransactionsTab> {
                               isIncome: transactionType == 'income',
                               date: selectedDate,
                               accountId: selectedAccount.id,
-                              categoryId: transactionType == 'transfer'
-                                  ? transferCat.id
-                                  : selectedCategory.id,
+                              categoryId: selectedCategory.id,
                               note: noteController.text.trim(),
                             ),
                           );
@@ -1546,7 +1552,7 @@ class TransactionsTabState extends State<TransactionsTab> {
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         child: Text(AppStrings.saveChanges),
@@ -1667,7 +1673,7 @@ class _MonthDetailsScreen extends StatelessWidget {
                       height: 72,
                       decoration: BoxDecoration(
                         color: theme.colorScheme.secondaryContainer.withOpacity(
-                          0.5,
+                          0.55,
                         ),
                         borderRadius: BorderRadius.circular(22),
                       ),
@@ -1749,7 +1755,7 @@ class _MonthDetailsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Material(
-                color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+                color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
                 borderRadius: BorderRadius.circular(16),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1811,7 +1817,7 @@ class _MonthDetailsScreen extends StatelessWidget {
               ),
               if (sortedCats.isEmpty)
                 Material(
-                  color: theme.colorScheme.secondaryContainer.withOpacity(0.35),
+                  color: theme.colorScheme.secondaryContainer.withOpacity(0.4),
                   borderRadius: BorderRadius.circular(18),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -1830,7 +1836,7 @@ class _MonthDetailsScreen extends StatelessWidget {
                 )
               else
                 Material(
-                  color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+                  color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
                   borderRadius: BorderRadius.circular(20),
                   clipBehavior: Clip.antiAlias,
                   child: Column(
@@ -1939,7 +1945,7 @@ class _MonthDetailsScreen extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.55),
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -2112,7 +2118,7 @@ class _CategoryDetailsScreen extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Material(
                       color: theme.colorScheme.secondaryContainer.withOpacity(
-                        0.5,
+                        0.55,
                       ),
                       borderRadius: BorderRadius.circular(18),
                       clipBehavior: Clip.antiAlias,
@@ -2328,7 +2334,7 @@ class _TypeTransactionsScreen extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Material(
                       color: theme.colorScheme.secondaryContainer.withOpacity(
-                        0.5,
+                        0.55,
                       ),
                       borderRadius: BorderRadius.circular(18),
                       clipBehavior: Clip.antiAlias,
