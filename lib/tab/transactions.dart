@@ -32,6 +32,7 @@ class TransactionsTab extends StatefulWidget {
 
 class _TransactionsTabState extends State<TransactionsTab> {
   String _selectedPeriod = 'month';
+  late DateTime _selectedMonth;
 
   static const _arabicMonths = [
     'يناير',
@@ -47,6 +48,22 @@ class _TransactionsTabState extends State<TransactionsTab> {
     'نوفمبر',
     'ديسمبر',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _selectedMonth = DateTime(now.year, now.month);
+  }
+
+  void _changeMonth(int delta) {
+    setState(() {
+      _selectedMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month + delta,
+      );
+    });
+  }
 
   Category _getCategoryById(String categoryId) {
     return widget.categories.firstWhere(
@@ -99,15 +116,27 @@ class _TransactionsTabState extends State<TransactionsTab> {
     return DateFormat('MMM d, y', 'en_US').format(date);
   }
 
+  String _formatMonthYear(BuildContext context, DateTime date) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    return PdfExpenseExporter.formatMonthLabel(
+      date.year,
+      date.month,
+      isArabic: isAr,
+    );
+  }
+
   bool _isTransferTransaction(Transaction transaction) =>
-      _getCategoryById(transaction.categoryId).name == 'Transfer';
+      _getCategoryById(transaction.categoryId).name.toLowerCase() == 'transfer';
 
   List<Transaction> _getFilteredTransactions() {
-    final now = DateTime.now();
     switch (_selectedPeriod) {
       case 'month':
         return widget.transactions
-            .where((t) => t.date.year == now.year && t.date.month == now.month)
+            .where(
+              (t) =>
+                  t.date.year == _selectedMonth.year &&
+                  t.date.month == _selectedMonth.month,
+            )
             .toList();
       default:
         return widget.transactions.toList();
@@ -133,6 +162,8 @@ class _TransactionsTabState extends State<TransactionsTab> {
       .where((t) => t.isIncome && !_isTransferTransaction(t))
       .fold(0.0, (sum, t) => sum + t.amount);
 
+  double get _periodNet => _periodIncome - _periodSpent;
+
   void _showExportPdfSheet(BuildContext context) {
     final theme = Theme.of(context);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
@@ -140,8 +171,16 @@ class _TransactionsTabState extends State<TransactionsTab> {
       widget.transactions,
     );
 
-    PdfExportScope scope = PdfExportScope.selectedMonth;
-    DateTime selectedMonth = availableMonths.first;
+    if (!availableMonths.any(
+      (m) => m.year == _selectedMonth.year && m.month == _selectedMonth.month,
+    )) {
+      availableMonths.insert(0, _selectedMonth);
+    }
+
+    PdfExportScope scope = _selectedPeriod == 'all'
+        ? PdfExportScope.allMonths
+        : PdfExportScope.selectedMonth;
+    DateTime selectedPdfMonth = _selectedMonth;
     bool isExporting = false;
 
     showModalBottomSheet(
@@ -165,8 +204,8 @@ class _TransactionsTabState extends State<TransactionsTab> {
 
               if (scope == PdfExportScope.selectedMonth) {
                 final report = PdfExpenseExporter.buildMonthReport(
-                  year: selectedMonth.year,
-                  month: selectedMonth.month,
+                  year: selectedPdfMonth.year,
+                  month: selectedPdfMonth.month,
                   transactions: widget.transactions,
                   categories: widget.categories,
                   isArabic: isArabic,
@@ -176,8 +215,9 @@ class _TransactionsTabState extends State<TransactionsTab> {
                   currencySymbol: widget.currencySymbol,
                   isArabic: isArabic,
                 );
-                final mm = selectedMonth.month.toString().padLeft(2, '0');
-                fileName = 'nabih_wallet_report_${selectedMonth.year}_$mm.pdf';
+                final mm = selectedPdfMonth.month.toString().padLeft(2, '0');
+                fileName =
+                    'nabih_wallet_report_${selectedPdfMonth.year}_$mm.pdf';
               } else {
                 final reports = PdfExpenseExporter.buildAllMonthsReports(
                   transactions: widget.transactions,
@@ -338,8 +378,8 @@ class _TransactionsTabState extends State<TransactionsTab> {
                           itemBuilder: (_, idx) {
                             final m = availableMonths[idx];
                             final selected =
-                                m.year == selectedMonth.year &&
-                                m.month == selectedMonth.month;
+                                m.year == selectedPdfMonth.year &&
+                                m.month == selectedPdfMonth.month;
                             return ChoiceChip(
                               label: Text(
                                 PdfExpenseExporter.formatMonthLabel(
@@ -351,8 +391,9 @@ class _TransactionsTabState extends State<TransactionsTab> {
                               selected: selected,
                               onSelected: isExporting
                                   ? null
-                                  : (_) =>
-                                        setModalState(() => selectedMonth = m),
+                                  : (_) => setModalState(
+                                      () => selectedPdfMonth = m,
+                                    ),
                             );
                           },
                         ),
@@ -436,7 +477,11 @@ class _TransactionsTabState extends State<TransactionsTab> {
           selected: {_selectedPeriod},
           onSelectionChanged: (v) => setState(() => _selectedPeriod = v.first),
         ),
-        const SizedBox(height: 12),
+        if (_selectedPeriod == 'month') ...[
+          const SizedBox(height: 10),
+          _buildMonthNavigator(theme, context),
+        ],
+        const SizedBox(height: 10),
         FilledButton.tonalIcon(
           onPressed: () => _showExportPdfSheet(context),
           icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
@@ -448,7 +493,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Row(
           children: [
             Expanded(
@@ -474,6 +519,8 @@ class _TransactionsTabState extends State<TransactionsTab> {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        _buildNetSummaryBar(theme),
         if (_getCategoryBreakdown().isNotEmpty) ...[
           const SizedBox(height: 20),
           Padding(
@@ -518,6 +565,99 @@ class _TransactionsTabState extends State<TransactionsTab> {
           ),
         const SizedBox(height: 100),
       ],
+    );
+  }
+
+  Widget _buildMonthNavigator(ThemeData theme, BuildContext context) {
+    final now = DateTime.now();
+    final isCurrentMonth =
+        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
+
+    return Material(
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.45),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            IconButton(
+              onPressed: () => _changeMonth(-1),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            InkWell(
+              onTap: isCurrentMonth
+                  ? null
+                  : () => setState(
+                      () => _selectedMonth = DateTime(now.year, now.month),
+                    ),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: Text(
+                  _formatMonthYear(context, _selectedMonth),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: () => _changeMonth(1),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNetSummaryBar(ThemeData theme) {
+    final net = _periodNet;
+    final netColor = net > 0
+        ? Colors.green
+        : net < 0
+        ? Colors.red
+        : theme.colorScheme.onSurface;
+
+    return Material(
+      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.account_balance_wallet_outlined,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  AppStrings.remaining,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              _formatCurrency(net, forceSign: net > 0 ? '+' : null),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: netColor,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -586,7 +726,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          children: sorted.take(5).map((entry) {
+          children: sorted.map((entry) {
             final category = _getCategoryById(entry.key);
             final pct = total > 0 ? entry.value / total * 100 : 0.0;
 
