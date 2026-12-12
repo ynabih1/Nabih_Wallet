@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:wallet/l10n/app_localizations.dart';
 
 class AppStrings {
@@ -6,6 +7,62 @@ class AppStrings {
 
   static void init(BuildContext context) {
     _localizations = AppLocalizations.of(context);
+  }
+
+  static String localizedCurrencySymbol(
+    BuildContext context,
+    String currency,
+    String fallbackSymbol,
+  ) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    switch (currency.toUpperCase()) {
+      case 'EGP':
+        return isAr ? 'ج.م' : 'EGP';
+      case 'SAR':
+        return isAr ? 'ر.س' : 'SAR';
+      case 'AED':
+        return isAr ? 'د.إ' : 'AED';
+      default:
+        return fallbackSymbol;
+    }
+  }
+
+  static String formatCurrency(
+    BuildContext context,
+    double amount,
+    String currency,
+    String fallbackSymbol, {
+    int decimalDigits = 0,
+    String? forceSign,
+  }) {
+    final sym = localizedCurrencySymbol(context, currency, fallbackSymbol);
+    final pattern = decimalDigits > 0
+        ? '#,##0.${'0' * decimalDigits}'
+        : '#,##0';
+    final formatted = NumberFormat(pattern, 'en_US').format(amount.abs());
+    final sign = forceSign ?? (amount < 0 ? '-' : '');
+    return '\u2066$sign$formatted $sym\u2069';
+  }
+
+  static String formatTransactionCount(BuildContext context, int count) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    if (isAr) return '$count معاملة';
+    return '$count Transaction${count == 1 ? '' : 's'}';
+  }
+
+  static String formatAccountCount(BuildContext context, int count) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    if (isAr) return 'عبر $count حساب';
+    return 'across $count account${count == 1 ? '' : 's'}';
+  }
+
+  static String formatDaysCount(BuildContext context, int days) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    if (!isAr) return '$days ${days == 1 ? 'day' : 'days'}';
+    if (days == 1) return 'يوم واحد';
+    if (days == 2) return 'يومان';
+    if (days >= 3 && days <= 10) return '$days أيام';
+    return '$days يوماً';
   }
 
   static String get appName =>
@@ -19,6 +76,8 @@ class AppStrings {
       'Are you sure you want to delete "{}"?';
   static String get editAccount =>
       _localizations?.translate('editAccount') ?? 'Edit Account';
+  static String get accountUpdated =>
+      _localizations?.translate('accountUpdated') ?? 'Account updated';
   static String get savingsAccountInfo =>
       _localizations?.translate('savingsAccountInfo') ??
       'Savings accounts start at 0. Fund them via transfers.';
@@ -490,6 +549,9 @@ class AppStrings {
       _localizations?.translate('todaysSpending') ?? 'Today\'s Spending';
   static String get remainingBudget =>
       _localizations?.translate('remainingBudget') ?? 'Remaining Budget';
+  static String get setBudgetHint =>
+      _localizations?.translate('setBudgetHint') ??
+      'Set an initial balance in Accounts to track your daily budget';
   static String get howItWorks =>
       _localizations?.translate('howItWorks') ?? 'How it works';
   static String get budgetExplanationText =>
