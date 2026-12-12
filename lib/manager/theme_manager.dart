@@ -3,10 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ThemeManager extends ChangeNotifier {
   static const String _themeModeKey = 'theme_mode';
-  static const String _useDynamicColorKey = 'use_dynamic_color';
+  static const String _useDynamicColorKey = 'use_dynamic_color_v2';
 
   ThemeMode _themeMode = ThemeMode.system;
-  bool _useDynamicColor = true;
+  bool _useDynamicColor = false;
   SharedPreferences? _prefs;
 
   ThemeMode get themeMode => _themeMode;
@@ -19,10 +19,13 @@ class ThemeManager extends ChangeNotifier {
   Future<void> _loadPreferences() async {
     _prefs = await SharedPreferences.getInstance();
 
-    final themeModeIndex = _prefs?.getInt(_themeModeKey) ?? 0;
+    final themeModeIndex = (_prefs?.getInt(_themeModeKey) ?? 0).clamp(
+      0,
+      ThemeMode.values.length - 1,
+    );
     _themeMode = ThemeMode.values[themeModeIndex];
 
-    _useDynamicColor = _prefs?.getBool(_useDynamicColorKey) ?? true;
+    _useDynamicColor = _prefs?.getBool(_useDynamicColorKey) ?? false;
 
     notifyListeners();
   }
