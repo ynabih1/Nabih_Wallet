@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:wallet/constants/app_strings.dart';
@@ -11,9 +10,46 @@ class _OnboardingStrings {
   final bool isAr;
   const _OnboardingStrings(this.isAr);
 
+  static const _arabicMonths = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
+
   factory _OnboardingStrings.of(BuildContext context) {
     final code = Localizations.maybeLocaleOf(context)?.languageCode ?? 'ar';
     return _OnboardingStrings(code == 'ar');
+  }
+
+  String accountTypeLabel(AccountType type) {
+    switch (type) {
+      case AccountType.wallet:
+        return isAr ? 'المحفظة' : 'Wallet';
+      case AccountType.bank:
+        return isAr ? 'البنك' : 'Bank';
+      case AccountType.card:
+        return isAr ? 'بطاقة' : 'Card';
+      case AccountType.savings:
+        return isAr ? 'ادخار' : 'Savings';
+      case AccountType.investment:
+        return isAr ? 'استثمار' : 'Investment';
+    }
+  }
+
+  String formatDate(DateTime date) {
+    if (isAr) {
+      return '${date.day} ${_arabicMonths[date.month - 1]} ${date.year}';
+    }
+    return DateFormat('EEEE, MMM d, y', 'en_US').format(date);
   }
 
   String get welcomeTitle =>
@@ -608,6 +644,7 @@ class _AccountsPageState extends State<_AccountsPage> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _AddEditAccountSheet(
+        strings: widget.strings,
         selectedSymbol: widget.selectedSymbol,
         account: account,
         onSave: (saved) {
@@ -764,11 +801,9 @@ class _AccountsPageState extends State<_AccountsPage> {
                                               ),
                                         ),
                                         Text(
-                                          account.type
-                                              .toString()
-                                              .split('.')
-                                              .last
-                                              .toUpperCase(),
+                                          widget.strings.accountTypeLabel(
+                                            account.type,
+                                          ),
                                           style: theme.textTheme.labelSmall
                                               ?.copyWith(
                                                 color: theme
@@ -780,7 +815,7 @@ class _AccountsPageState extends State<_AccountsPage> {
                                     ),
                                   ),
                                   Text(
-                                    '${NumberFormat('#,##0', 'en_US').format(account.initialBalance)} ${widget.selectedSymbol}',
+                                    '\u200E${NumberFormat('#,##0', 'en_US').format(account.initialBalance)}\u200E ${widget.selectedSymbol}',
                                     style: theme.textTheme.titleSmall?.copyWith(
                                       fontWeight: FontWeight.bold,
                                       color: theme.colorScheme.primary,
@@ -824,11 +859,13 @@ class _AccountsPageState extends State<_AccountsPage> {
 }
 
 class _AddEditAccountSheet extends StatefulWidget {
+  final _OnboardingStrings strings;
   final String selectedSymbol;
   final Account? account;
   final Function(Account) onSave;
 
   const _AddEditAccountSheet({
+    required this.strings,
     required this.selectedSymbol,
     this.account,
     required this.onSave,
@@ -876,8 +913,10 @@ class _AddEditAccountSheetState extends State<_AddEditAccountSheet> {
       text: isSavings
           ? ''
           : (widget.account != null
-                ? NumberFormat('#,##0', 'en_US')
-                      .format(widget.account!.initialBalance)
+                ? NumberFormat(
+                    '#,##0',
+                    'en_US',
+                  ).format(widget.account!.initialBalance)
                 : ''),
     );
   }
@@ -976,10 +1015,7 @@ class _AddEditAccountSheetState extends State<_AddEditAccountSheet> {
                           ),
                           contentPadding: EdgeInsets.zero,
                         ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          ThousandsSeparatorInputFormatter(),
-                        ],
+                        inputFormatters: [ThousandsSeparatorInputFormatter()],
                       ),
                     ],
                   ),
@@ -1018,7 +1054,7 @@ class _AddEditAccountSheetState extends State<_AddEditAccountSheet> {
               runSpacing: 8,
               children: AccountType.values.map((type) {
                 return FilterChip(
-                  label: Text(type.toString().split('.').last.toUpperCase()),
+                  label: Text(widget.strings.accountTypeLabel(type)),
                   selected: _selectedType == type,
                   onSelected: (selected) {
                     if (selected) {
@@ -1092,7 +1128,8 @@ class _AddEditAccountSheetState extends State<_AddEditAccountSheet> {
                     onPressed: () {
                       final name = _nameController.text.trim();
                       if (name.isEmpty) return;
-                      final clean = _balanceController.text.replaceAll(',', '');
+                      final clean = ThousandsSeparatorInputFormatter
+                          .normalizeDigits(_balanceController.text);
                       final initialBalance = isSavings
                           ? 0.0
                           : (double.tryParse(clean) ?? 0.0);
@@ -1252,9 +1289,7 @@ class _DatePage extends StatelessWidget {
                               Text(
                                 selectedDate == null
                                     ? strings.selectDate
-                                    : DateFormat(
-                                        'EEEE, MMM d, y',
-                                      ).format(selectedDate!),
+                                    : strings.formatDate(selectedDate!),
                                 style: theme.textTheme.titleLarge?.copyWith(
                                   fontWeight: FontWeight.bold,
                                   color: theme.colorScheme.onSecondaryContainer,
