@@ -454,6 +454,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddTransactionDialog(context),
+        backgroundColor: theme.colorScheme.primaryContainer,
+        foregroundColor: theme.colorScheme.onPrimaryContainer,
         icon: const Icon(Icons.add),
         label: Text(AppStrings.addTransaction),
         isExtended: _isFabExtended,
@@ -476,12 +478,11 @@ class _HomeScreenState extends State<HomeScreen> {
       widget.currency,
       widget.currencySymbol,
     );
+    final canTransfer = widget.accounts.length >= 2;
 
     String transactionType = 'expense';
     Account selectedAccount = widget.accounts.first;
-    Account? selectedToAccount = widget.accounts.length > 1
-        ? widget.accounts[1]
-        : null;
+    Account? selectedToAccount = canTransfer ? widget.accounts[1] : null;
     Category selectedCategory = widget.categories.firstWhere(
       (c) => c.isExpense && c.name != 'Transfer',
       orElse: () => widget.categories.first,
@@ -496,40 +497,39 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            color: theme.colorScheme.surfaceContainerLow,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(context).viewInsets.bottom,
           ),
           child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 32,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 20),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurfaceVariant.withOpacity(
-                          0.4,
-                        ),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 32,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 20),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurfaceVariant.withOpacity(0.4),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  Text(
-                    AppStrings.addTransaction,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                ),
+                Text(
+                  AppStrings.addTransaction,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
                   ),
-                  const SizedBox(height: 24),
-                  SegmentedButton<String>(
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<String>(
                     segments: [
                       ButtonSegment(
                         value: 'expense',
@@ -541,11 +541,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         label: Text(AppStrings.income),
                         icon: const Icon(Icons.add_circle_outline),
                       ),
-                      ButtonSegment(
-                        value: 'transfer',
-                        label: Text(AppStrings.transfer),
-                        icon: const Icon(Icons.swap_horiz),
-                      ),
+                      if (canTransfer)
+                        ButtonSegment(
+                          value: 'transfer',
+                          label: Text(AppStrings.transfer),
+                          icon: const Icon(Icons.swap_horiz),
+                        ),
                     ],
                     selected: {transactionType},
                     onSelectionChanged: (v) {
@@ -558,89 +559,145 @@ class _HomeScreenState extends State<HomeScreen> {
                                 c.name != 'Transfer',
                             orElse: () => widget.categories.first,
                           );
+                        } else if (selectedToAccount == null ||
+                            selectedToAccount!.id == selectedAccount.id) {
+                          selectedToAccount = widget.accounts.firstWhere(
+                            (a) => a.id != selectedAccount.id,
+                          );
                         }
                       });
                     },
                   ),
-                  const SizedBox(height: 32),
-                  Material(
-                    color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(20),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            AppStrings.amount,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: theme.colorScheme.onSecondaryContainer,
-                              fontWeight: FontWeight.w600,
-                            ),
+                ),
+                const SizedBox(height: 24),
+                Material(
+                  color: theme.colorScheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppStrings.amount,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(height: 8),
-                          TextField(
-                            controller: amountController,
-                            autofocus: true,
-                            keyboardType: TextInputType.number,
-                            style: theme.textTheme.displaySmall?.copyWith(
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: amountController,
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          style: theme.textTheme.displaySmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            hintText: '0',
+                            hintStyle: theme.textTheme.displaySmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.onSurfaceVariant
+                                  .withOpacity(0.35),
+                            ),
+                            prefixText: '$displaySymbol ',
+                            prefixStyle: theme.textTheme.displaySmall?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: theme.colorScheme.onSurface,
                             ),
-                            decoration: InputDecoration(
-                              border: InputBorder.none,
-                              hintText: '0',
-                              hintStyle: theme.textTheme.displaySmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: theme.colorScheme.onSurfaceVariant
-                                    .withOpacity(0.3),
-                              ),
-                              prefixText: '$displaySymbol ',
-                              prefixStyle: theme.textTheme.displaySmall
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            inputFormatters: [
-                              ThousandsSeparatorInputFormatter(),
-                            ],
+                            contentPadding: EdgeInsets.zero,
                           ),
-                        ],
-                      ),
+                          inputFormatters: [ThousandsSeparatorInputFormatter()],
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        transactionType == 'transfer'
-                            ? AppStrings.fromAccount
-                            : AppStrings.account,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
-                        ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  transactionType == 'transfer'
+                      ? AppStrings.fromAccount
+                      : AppStrings.account,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: widget.accounts.map((account) {
+                    final isSelected = selectedAccount.id == account.id;
+                    return FilterChip(
+                      selected: isSelected,
+                      showCheckmark: false,
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(account.icon, size: 16, color: account.color),
+                          const SizedBox(width: 6),
+                          Text(account.name),
+                        ],
                       ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: widget.accounts.map((account) {
-                          final isSelected = selectedAccount.id == account.id;
+                      onSelected: (selected) {
+                        if (selected) {
+                          setDialogState(() {
+                            selectedAccount = account;
+                            if (canTransfer &&
+                                (selectedToAccount == null ||
+                                    selectedToAccount!.id == account.id)) {
+                              selectedToAccount = widget.accounts.firstWhere(
+                                (a) => a.id != account.id,
+                              );
+                            }
+                          });
+                        }
+                      },
+                      backgroundColor: Colors.transparent,
+                      selectedColor: theme.colorScheme.primaryContainer,
+                      side: BorderSide(
+                        color: isSelected
+                            ? Colors.transparent
+                            : theme.colorScheme.outlineVariant,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    );
+                  }).toList(),
+                ),
+                if (transactionType == 'transfer' && canTransfer) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    AppStrings.toAccount,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: widget.accounts
+                        .where((a) => a.id != selectedAccount.id)
+                        .map((account) {
+                          final isSelected =
+                              selectedToAccount?.id == account.id;
                           return FilterChip(
                             selected: isSelected,
+                            showCheckmark: false,
                             label: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   account.icon,
                                   size: 16,
-                                  color: isSelected
-                                      ? theme.colorScheme.onSecondaryContainer
-                                      : account.color,
+                                  color: account.color,
                                 ),
                                 const SizedBox(width: 6),
                                 Text(account.name),
@@ -648,207 +705,191 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             onSelected: (selected) {
                               if (selected) {
-                                setDialogState(() => selectedAccount = account);
+                                setDialogState(
+                                  () => selectedToAccount = account,
+                                );
                               }
                             },
-                            backgroundColor: theme.colorScheme.surface,
-                            selectedColor: theme.colorScheme.secondaryContainer,
-                            checkmarkColor:
-                                theme.colorScheme.onSecondaryContainer,
-                            side: BorderSide.none,
+                            backgroundColor: Colors.transparent,
+                            selectedColor: theme.colorScheme.primaryContainer,
+                            side: BorderSide(
+                              color: isSelected
+                                  ? Colors.transparent
+                                  : theme.colorScheme.outlineVariant,
+                            ),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 8,
                             ),
                           );
-                        }).toList(),
-                      ),
-                    ],
+                        })
+                        .toList(),
                   ),
-                  if (transactionType == 'transfer') ...[
-                    const SizedBox(height: 24),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppStrings.toAccount,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: widget.accounts
-                              .where((a) => a.id != selectedAccount.id)
-                              .map((account) {
-                                final isSelected =
-                                    selectedToAccount?.id == account.id;
-                                return FilterChip(
-                                  selected: isSelected,
-                                  label: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        account.icon,
-                                        size: 16,
-                                        color: isSelected
-                                            ? theme
-                                                  .colorScheme
-                                                  .onSecondaryContainer
-                                            : account.color,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(account.name),
-                                    ],
-                                  ),
-                                  onSelected: (selected) {
-                                    setDialogState(() {
-                                      selectedToAccount = selected
-                                          ? account
-                                          : null;
-                                    });
-                                  },
-                                  backgroundColor: theme.colorScheme.surface,
-                                  selectedColor:
-                                      theme.colorScheme.secondaryContainer,
-                                  checkmarkColor:
-                                      theme.colorScheme.onSecondaryContainer,
-                                  side: BorderSide.none,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                );
-                              })
-                              .toList(),
-                        ),
-                      ],
+                ],
+                if (transactionType != 'transfer') ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    AppStrings.category,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
                     ),
-                  ],
-                  if (transactionType != 'transfer') ...[
-                    const SizedBox(height: 24),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppStrings.category,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: widget.categories
-                              .where(
-                                (c) =>
-                                    c.isExpense !=
-                                        (transactionType == 'income') &&
-                                    c.name != 'Transfer',
-                              )
-                              .map((category) {
-                                final isSelected =
-                                    selectedCategory.id == category.id;
-
-                                return FilterChip(
-                                  selected: isSelected,
-                                  label: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        category.icon,
-                                        size: 16,
-                                        color: isSelected
-                                            ? theme
-                                                  .colorScheme
-                                                  .onSecondaryContainer
-                                            : category.color,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(category.name),
-                                    ],
-                                  ),
-                                  onSelected: (selected) {
-                                    if (selected) {
-                                      setDialogState(
-                                        () => selectedCategory = category,
-                                      );
-                                    }
-                                  },
-                                  backgroundColor: theme.colorScheme.surface,
-                                  selectedColor:
-                                      theme.colorScheme.secondaryContainer,
-                                  checkmarkColor:
-                                      theme.colorScheme.onSecondaryContainer,
-                                  side: BorderSide.none,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                );
-                              })
-                              .toList(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: noteController,
-                      decoration: InputDecoration(
-                        labelText: AppStrings.noteOptional,
-                        filled: true,
-                        fillColor: theme.colorScheme.secondaryContainer
-                            .withOpacity(0.5),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                        prefixIcon: Icon(
-                          Icons.note_outlined,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 32),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: widget.categories
+                        .where(
+                          (c) =>
+                              c.isExpense != (transactionType == 'income') &&
+                              c.name != 'Transfer',
+                        )
+                        .map((category) {
+                          final isSelected = selectedCategory.id == category.id;
+                          return FilterChip(
+                            selected: isSelected,
+                            showCheckmark: false,
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  category.icon,
+                                  size: 16,
+                                  color: category.color,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(category.name),
+                              ],
                             ),
-                          ),
-                          child: Text(AppStrings.cancel),
-                        ),
+                            onSelected: (selected) {
+                              if (selected) {
+                                setDialogState(
+                                  () => selectedCategory = category,
+                                );
+                              }
+                            },
+                            backgroundColor: Colors.transparent,
+                            selectedColor: theme.colorScheme.primaryContainer,
+                            side: BorderSide(
+                              color: isSelected
+                                  ? Colors.transparent
+                                  : theme.colorScheme.outlineVariant,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                          );
+                        })
+                        .toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: noteController,
+                    decoration: InputDecoration(
+                      labelText: AppStrings.noteOptional,
+                      filled: true,
+                      fillColor: theme.colorScheme.surfaceContainerHigh,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 2,
-                        child: FilledButton(
-                          onPressed: () async {
-                            final clean = ThousandsSeparatorInputFormatter
-                                .normalizeDigits(amountController.text);
-                            if (clean.isEmpty) return;
+                      prefixIcon: Icon(
+                        Icons.note_outlined,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 28),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Text(AppStrings.cancel),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: () async {
+                          final clean = ThousandsSeparatorInputFormatter
+                              .normalizeDigits(amountController.text);
+                          if (clean.isEmpty) return;
 
-                            final amount = double.tryParse(clean) ?? 0;
-                            if (amount <= 0) return;
+                          final amount = double.tryParse(clean) ?? 0;
+                          if (amount <= 0) return;
 
-                            if (transactionType == 'transfer') {
-                              if (selectedToAccount == null) return;
+                          if (transactionType == 'transfer') {
+                            if (selectedToAccount == null ||
+                                selectedToAccount!.id == selectedAccount.id) {
+                              return;
+                            }
 
+                            final sourceBalance = getAccountBalance(
+                              selectedAccount,
+                            );
+                            if (amount > sourceBalance) {
+                              final proceed = await confirmOverdraft(
+                                selectedAccount.name,
+                                sourceBalance,
+                                amount,
+                              );
+                              if (!proceed) return;
+                            }
+
+                            final transferCat = widget.categories.firstWhere(
+                              (c) => c.name == 'Transfer',
+                              orElse: () => widget.categories.first,
+                            );
+                            final now = DateTime.now();
+                            final transferId = now.millisecondsSinceEpoch
+                                .toString();
+
+                            widget.onAddTransaction(
+                              Transaction(
+                                id: '${transferId}_out',
+                                amount: amount,
+                                isIncome: false,
+                                date: now,
+                                accountId: selectedAccount.id,
+                                categoryId: transferCat.id,
+                                note: AppStrings.format(
+                                  AppStrings.transferToAccount,
+                                  [selectedToAccount!.name],
+                                ),
+                              ),
+                            );
+
+                            widget.onAddTransaction(
+                              Transaction(
+                                id: '${transferId}_in',
+                                amount: amount,
+                                isIncome: true,
+                                date: now,
+                                accountId: selectedToAccount!.id,
+                                categoryId: transferCat.id,
+                                note: AppStrings.format(
+                                  AppStrings.transferFromAccount,
+                                  [selectedAccount.name],
+                                ),
+                              ),
+                            );
+                          } else {
+                            if (transactionType == 'expense') {
                               final sourceBalance = getAccountBalance(
                                 selectedAccount,
                               );
-                              if (amount > sourceBalance) {
+                              if (amount > sourceBalance && sourceBalance > 0) {
                                 final proceed = await confirmOverdraft(
                                   selectedAccount.name,
                                   sourceBalance,
@@ -856,90 +897,37 @@ class _HomeScreenState extends State<HomeScreen> {
                                 );
                                 if (!proceed) return;
                               }
-
-                              final transferCat = widget.categories.firstWhere(
-                                (c) => c.name == 'Transfer',
-                                orElse: () => widget.categories.first,
-                              );
-                              final now = DateTime.now();
-                              final transferId = now.millisecondsSinceEpoch
-                                  .toString();
-
-                              widget.onAddTransaction(
-                                Transaction(
-                                  id: '${transferId}_out',
-                                  amount: amount,
-                                  isIncome: false,
-                                  date: now,
-                                  accountId: selectedAccount.id,
-                                  categoryId: transferCat.id,
-                                  note: AppStrings.format(
-                                    AppStrings.transferToAccount,
-                                    [selectedToAccount!.name],
-                                  ),
-                                ),
-                              );
-
-                              widget.onAddTransaction(
-                                Transaction(
-                                  id: '${transferId}_in',
-                                  amount: amount,
-                                  isIncome: true,
-                                  date: now,
-                                  accountId: selectedToAccount!.id,
-                                  categoryId: transferCat.id,
-                                  note: AppStrings.format(
-                                    AppStrings.transferFromAccount,
-                                    [selectedAccount.name],
-                                  ),
-                                ),
-                              );
-                            } else {
-                              if (transactionType == 'expense') {
-                                final sourceBalance = getAccountBalance(
-                                  selectedAccount,
-                                );
-                                if (amount > sourceBalance &&
-                                    sourceBalance > 0) {
-                                  final proceed = await confirmOverdraft(
-                                    selectedAccount.name,
-                                    sourceBalance,
-                                    amount,
-                                  );
-                                  if (!proceed) return;
-                                }
-                              }
-
-                              widget.onAddTransaction(
-                                Transaction(
-                                  id: DateTime.now().millisecondsSinceEpoch
-                                      .toString(),
-                                  amount: amount,
-                                  isIncome: transactionType == 'income',
-                                  date: DateTime.now(),
-                                  accountId: selectedAccount.id,
-                                  categoryId: selectedCategory.id,
-                                  note: noteController.text.trim(),
-                                ),
-                              );
                             }
 
-                            if (context.mounted) Navigator.pop(context);
-                          },
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                            widget.onAddTransaction(
+                              Transaction(
+                                id: DateTime.now().millisecondsSinceEpoch
+                                    .toString(),
+                                amount: amount,
+                                isIncome: transactionType == 'income',
+                                date: DateTime.now(),
+                                accountId: selectedAccount.id,
+                                categoryId: selectedCategory.id,
+                                note: noteController.text.trim(),
+                              ),
+                            );
+                          }
+
+                          if (context.mounted) Navigator.pop(context);
+                        },
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                          child: Text(AppStrings.addTransaction),
                         ),
+                        child: Text(AppStrings.addTransaction),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
         ),
@@ -975,7 +963,7 @@ class _NavItem extends StatelessWidget {
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: isSelected
-                ? theme.colorScheme.primaryContainer.withOpacity(0.7)
+                ? theme.colorScheme.primaryContainer
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(30),
           ),
@@ -1020,23 +1008,23 @@ class CustomFloatingNavBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(40),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: Colors.black.withOpacity(0.06),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(40),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: theme.colorScheme.surface.withOpacity(0.6),
+              color: theme.colorScheme.surfaceContainerLow.withOpacity(0.88),
               borderRadius: BorderRadius.circular(40),
               border: Border.all(
-                color: theme.colorScheme.outline.withOpacity(0.15),
+                color: theme.colorScheme.outline.withOpacity(0.35),
                 width: 1,
               ),
             ),
