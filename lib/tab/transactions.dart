@@ -94,10 +94,18 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
-  String _formatCurrency(double amount, {String? forceSign}) {
-    final formatted = NumberFormat('#,##0', 'en_US').format(amount.abs());
-    final sign = forceSign ?? (amount < 0 ? '-' : '');
-    return '\u200E$sign$formatted\u200E ${widget.currencySymbol}';
+  String _formatCurrency(
+    BuildContext context,
+    double amount, {
+    String? forceSign,
+  }) {
+    return AppStrings.formatCurrency(
+      context,
+      amount,
+      widget.currency,
+      widget.currencySymbol,
+      forceSign: forceSign,
+    );
   }
 
   String _formatShortDate(BuildContext context, DateTime date) {
@@ -167,6 +175,11 @@ class _TransactionsTabState extends State<TransactionsTab> {
   void _showExportPdfSheet(BuildContext context) {
     final theme = Theme.of(context);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final displaySymbol = AppStrings.localizedCurrencySymbol(
+      context,
+      widget.currency,
+      widget.currencySymbol,
+    );
     final availableMonths = PdfExpenseExporter.getAvailableMonths(
       widget.transactions,
     );
@@ -212,7 +225,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                 );
                 pdfBytes = await PdfExpenseExporter.generateSingleMonthPdf(
                   report: report,
-                  currencySymbol: widget.currencySymbol,
+                  currencySymbol: displaySymbol,
                   isArabic: isArabic,
                 );
                 final mm = selectedPdfMonth.month.toString().padLeft(2, '0');
@@ -226,7 +239,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                 );
                 pdfBytes = await PdfExpenseExporter.generateAllMonthsPdf(
                   months: reports,
-                  currencySymbol: widget.currencySymbol,
+                  currencySymbol: displaySymbol,
                   isArabic: isArabic,
                 );
                 final ts = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
@@ -502,7 +515,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                 icon: Icons.trending_down_rounded,
                 iconColor: Colors.red,
                 label: AppStrings.spent,
-                value: _formatCurrency(_periodSpent),
+                value: _formatCurrency(context, _periodSpent),
                 valueColor: Colors.red,
               ),
             ),
@@ -513,14 +526,14 @@ class _TransactionsTabState extends State<TransactionsTab> {
                 icon: Icons.trending_up_rounded,
                 iconColor: Colors.green,
                 label: AppStrings.income,
-                value: _formatCurrency(_periodIncome),
+                value: _formatCurrency(context, _periodIncome),
                 valueColor: Colors.green,
               ),
             ),
           ],
         ),
         const SizedBox(height: 8),
-        _buildNetSummaryBar(theme),
+        _buildNetSummaryBar(context, theme),
         if (_getCategoryBreakdown().isNotEmpty) ...[
           const SizedBox(height: 20),
           Padding(
@@ -532,7 +545,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
               ),
             ),
           ),
-          _buildCategoryBreakdown(theme),
+          _buildCategoryBreakdown(context, theme),
         ],
         const SizedBox(height: 20),
         Padding(
@@ -563,7 +576,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
           ...sortedTransactions.map(
             (transaction) => _buildTransactionCard(theme, context, transaction),
           ),
-        const SizedBox(height: 100),
+        const SizedBox(height: 140),
       ],
     );
   }
@@ -615,7 +628,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
-  Widget _buildNetSummaryBar(ThemeData theme) {
+  Widget _buildNetSummaryBar(BuildContext context, ThemeData theme) {
     final net = _periodNet;
     final netColor = net > 0
         ? Colors.green
@@ -649,7 +662,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
               ],
             ),
             Text(
-              _formatCurrency(net, forceSign: net > 0 ? '+' : null),
+              _formatCurrency(context, net, forceSign: net > 0 ? '+' : null),
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: netColor,
@@ -714,7 +727,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
-  Widget _buildCategoryBreakdown(ThemeData theme) {
+  Widget _buildCategoryBreakdown(BuildContext context, ThemeData theme) {
     final breakdown = _getCategoryBreakdown();
     final sorted = breakdown.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -770,7 +783,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                         ),
                       ),
                       Text(
-                        _formatCurrency(entry.value),
+                        _formatCurrency(context, entry.value),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -889,6 +902,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                 const SizedBox(width: 12),
                 Text(
                   _formatCurrency(
+                    context,
                     transaction.amount,
                     forceSign: transaction.isIncome ? '+' : '-',
                   ),
@@ -1042,7 +1056,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                     ),
                   ),
                   Text(
-                    _formatCurrency(transaction.amount),
+                    _formatCurrency(context, transaction.amount),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: transaction.isIncome ? Colors.green : Colors.red,
@@ -1087,6 +1101,11 @@ class _TransactionsTabState extends State<TransactionsTab> {
       text: NumberFormat('#,##0', 'en_US').format(transaction.amount),
     );
     final noteController = TextEditingController(text: transaction.note);
+    final displaySymbol = AppStrings.localizedCurrencySymbol(
+      context,
+      widget.currency,
+      widget.currencySymbol,
+    );
 
     String transactionType = _isTransferTransaction(transaction)
         ? 'transfer'
@@ -1192,7 +1211,7 @@ class _TransactionsTabState extends State<TransactionsTab> {
                           decoration: InputDecoration(
                             border: InputBorder.none,
                             hintText: '0',
-                            prefixText: '${widget.currencySymbol} ',
+                            prefixText: '$displaySymbol ',
                             prefixStyle: theme.textTheme.displaySmall?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: theme.colorScheme.primary,
