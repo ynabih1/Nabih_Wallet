@@ -59,7 +59,6 @@ class PdfMonthReportData {
 }
 
 class PdfExpenseExporter {
-  // Light Executive Financial Statement Palette matching Nabih Wallet
   static final _brandBlue = PdfColor.fromInt(0xFF1456D1);
   static final _brandDeep = PdfColor.fromInt(0xFF07287A);
   static final _brandSoft = PdfColor.fromInt(0xFFEEF4FF);
@@ -363,6 +362,8 @@ class PdfExpenseExporter {
     required bool isArabic,
   }) {
     final dir = isArabic ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+    int? firstPageOfThisMonth;
+
     final txSummary = isArabic
         ? _arCount(
             report.totalTransactions,
@@ -387,12 +388,15 @@ class PdfExpenseExporter {
         pageFormat: PdfPageFormat.a4,
         textDirection: dir,
         maxPages: 100,
-        margin: const pw.EdgeInsets.fromLTRB(32, 32, 32, 40),
+        margin: const pw.EdgeInsets.fromLTRB(28, 24, 28, 32),
         header: (context) {
-          if (context.pageNumber == 1) return pw.SizedBox();
+          firstPageOfThisMonth ??= context.pageNumber;
+          if (context.pageNumber == firstPageOfThisMonth) {
+            return pw.SizedBox();
+          }
           return pw.Container(
-            margin: const pw.EdgeInsets.only(bottom: 14),
-            padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            margin: const pw.EdgeInsets.only(bottom: 10),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: pw.BoxDecoration(
               color: _surfaceSubtle,
               borderRadius: pw.BorderRadius.circular(10),
@@ -404,15 +408,15 @@ class PdfExpenseExporter {
                 pw.Text(
                   'Nabih Wallet',
                   style: pw.TextStyle(
-                    fontSize: 10,
+                    fontSize: 9.5,
                     fontWeight: pw.FontWeight.bold,
                     color: _brandBlue,
                   ),
                 ),
                 pw.Text(
                   isArabic
-                      ? 'تابع كشف المصروفات — ${report.periodLabel}'
-                      : 'Expense Statement Cont. — ${report.periodLabel}',
+                      ? 'تابع تقرير المصروفات — ${report.periodLabel}'
+                      : 'Expense Report Cont. — ${report.periodLabel}',
                   style: pw.TextStyle(fontSize: 9, color: _textSecondary),
                 ),
               ],
@@ -422,13 +426,13 @@ class PdfExpenseExporter {
         footer: (context) => _buildFooter(context, isArabic),
         build: (context) => [
           _buildExecutiveHeader(
-            title: isArabic ? 'كشف المصروفات الشهري' : 'Monthly Expense Report',
+            title: isArabic ? 'تقرير المصروفات' : 'Monthly Expense Report',
             periodLabel: report.periodLabel,
             exportedAt: report.exportedAt,
             metaTag: txSummary,
             isArabic: isArabic,
           ),
-          pw.SizedBox(height: 16),
+          pw.SizedBox(height: 12),
           _buildKpiCards(
             totalIncome: report.totalIncome,
             totalExpense: report.totalExpense,
@@ -437,7 +441,7 @@ class PdfExpenseExporter {
             isArabic: isArabic,
           ),
           if (report.categories.isNotEmpty) ...[
-            pw.SizedBox(height: 14),
+            pw.SizedBox(height: 10),
             _buildStackedCategoryDistribution(
               categories: report.categories,
               totalIncome: report.totalIncome,
@@ -445,12 +449,12 @@ class PdfExpenseExporter {
               isArabic: isArabic,
             ),
           ],
-          pw.SizedBox(height: 18),
+          pw.SizedBox(height: 14),
           _buildSectionTitle(
             title: isArabic ? 'تفصيل المصروفات حسب الفئة' : 'EXPENSES BY CATEGORY',
             badge: catSummary,
           ),
-          pw.SizedBox(height: 8),
+          pw.SizedBox(height: 6),
           _buildCategoryTableHeader(isArabic),
           if (report.categories.isEmpty)
             _buildEmptyState(
@@ -501,7 +505,7 @@ class PdfExpenseExporter {
         pageFormat: PdfPageFormat.a4,
         textDirection: dir,
         maxPages: 100,
-        margin: const pw.EdgeInsets.fromLTRB(32, 32, 32, 40),
+        margin: const pw.EdgeInsets.fromLTRB(28, 24, 28, 32),
         footer: (context) => _buildFooter(context, isArabic),
         build: (context) => [
           _buildExecutiveHeader(
@@ -509,11 +513,11 @@ class PdfExpenseExporter {
             periodLabel: monthsCountLabel,
             exportedAt: exportedAt,
             metaTag: isArabic
-                ? 'متوسط الصرف الشهري: ${formatCurrency(avgExpense, currencySymbol)}'
-                : 'Monthly Average: ${formatCurrency(avgExpense, currencySymbol)}',
+                ? 'متوسط الصرف: ${formatCurrency(avgExpense, currencySymbol)}'
+                : 'Monthly Avg: ${formatCurrency(avgExpense, currencySymbol)}',
             isArabic: isArabic,
           ),
-          pw.SizedBox(height: 16),
+          pw.SizedBox(height: 12),
           _buildKpiCards(
             totalIncome: totalIncome,
             totalExpense: totalExpense,
@@ -521,12 +525,12 @@ class PdfExpenseExporter {
             currencySymbol: currencySymbol,
             isArabic: isArabic,
           ),
-          pw.SizedBox(height: 18),
+          pw.SizedBox(height: 14),
           _buildSectionTitle(
             title: isArabic ? 'جدول المقارنة الشهرية' : 'MONTHLY COMPARISON',
             badge: monthsCountLabel,
           ),
-          pw.SizedBox(height: 8),
+          pw.SizedBox(height: 6),
           _buildAllMonthsTableHeader(isArabic),
           if (months.isEmpty)
             _buildEmptyState(
@@ -561,16 +565,16 @@ class PdfExpenseExporter {
 
   static pw.Widget _buildNabihEmblem() {
     return pw.Container(
-      width: 42,
-      height: 42,
-      padding: const pw.EdgeInsets.all(6),
+      width: 38,
+      height: 38,
+      padding: const pw.EdgeInsets.all(5.5),
       decoration: pw.BoxDecoration(
         gradient: pw.LinearGradient(
           colors: [_brandBlue, _brandDeep],
           begin: pw.Alignment.topCenter,
           end: pw.Alignment.bottomCenter,
         ),
-        borderRadius: pw.BorderRadius.circular(12),
+        borderRadius: pw.BorderRadius.circular(11),
       ),
       child: pw.SvgImage(svg: _nabihLogoSvg),
     );
@@ -586,11 +590,11 @@ class PdfExpenseExporter {
     final formattedTime = _formatExportTimestamp(exportedAt, isArabic);
 
     return pw.Container(
-      padding: const pw.EdgeInsets.all(16),
+      padding: const pw.EdgeInsets.all(13),
       decoration: pw.BoxDecoration(
         color: _surfaceSubtle,
-        borderRadius: pw.BorderRadius.circular(16),
-        border: pw.Border.all(color: _borderLight, width: 1),
+        borderRadius: pw.BorderRadius.circular(14),
+        border: pw.Border.all(color: _borderLight, width: 0.9),
       ),
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -599,48 +603,52 @@ class PdfExpenseExporter {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              pw.Row(
-                children: [
-                  _buildNabihEmblem(),
-                  pw.SizedBox(width: 12),
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'Nabih Wallet',
-                        style: pw.TextStyle(
-                          fontSize: 10,
-                          fontWeight: pw.FontWeight.bold,
-                          color: _brandBlue,
-                        ),
+              pw.Expanded(
+                child: pw.Row(
+                  children: [
+                    _buildNabihEmblem(),
+                    pw.SizedBox(width: 10),
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            'Nabih Wallet',
+                            style: pw.TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: pw.FontWeight.bold,
+                              color: _brandBlue,
+                            ),
+                          ),
+                          pw.Text(
+                            title,
+                            style: pw.TextStyle(
+                              fontSize: 14,
+                              fontWeight: pw.FontWeight.bold,
+                              color: _textPrimary,
+                            ),
+                          ),
+                        ],
                       ),
-                      pw.SizedBox(height: 1),
-                      pw.Text(
-                        title,
-                        style: pw.TextStyle(
-                          fontSize: 15,
-                          fontWeight: pw.FontWeight.bold,
-                          color: _textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
+              pw.SizedBox(width: 10),
               pw.Container(
                 padding: const pw.EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
+                  horizontal: 13,
+                  vertical: 5,
                 ),
                 decoration: pw.BoxDecoration(
                   color: _brandSoft,
-                  borderRadius: pw.BorderRadius.circular(20),
+                  borderRadius: pw.BorderRadius.circular(18),
                   border: pw.Border.all(color: _brandBorder, width: 0.9),
                 ),
                 child: pw.Text(
                   periodLabel,
                   style: pw.TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 10,
                     fontWeight: pw.FontWeight.bold,
                     color: _brandBlue,
                   ),
@@ -648,14 +656,16 @@ class PdfExpenseExporter {
               ),
             ],
           ),
-          pw.SizedBox(height: 12),
-          pw.Container(height: 0.8, color: _borderLight),
-          pw.SizedBox(height: 8),
+          pw.SizedBox(height: 9),
+          pw.Container(height: 0.7, color: _borderLight),
+          pw.SizedBox(height: 6),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                isArabic ? 'تاريخ التصدير: $formattedTime' : 'Exported: $formattedTime',
+                isArabic
+                    ? 'تاريخ التصدير: $formattedTime'
+                    : 'Exported: $formattedTime',
                 style: pw.TextStyle(fontSize: 8.5, color: _textSecondary),
               ),
               pw.Text(
@@ -695,11 +705,11 @@ class PdfExpenseExporter {
     }) {
       return pw.Expanded(
         child: pw.Container(
-          padding: const pw.EdgeInsets.all(12),
+          padding: const pw.EdgeInsets.all(10),
           decoration: pw.BoxDecoration(
             color: _pageCard,
-            borderRadius: pw.BorderRadius.circular(14),
-            border: pw.Border.all(color: _borderLight, width: 0.9),
+            borderRadius: pw.BorderRadius.circular(12),
+            border: pw.Border.all(color: _borderLight, width: 0.8),
           ),
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -710,14 +720,14 @@ class PdfExpenseExporter {
                   pw.Text(
                     label,
                     style: pw.TextStyle(
-                      fontSize: 9,
+                      fontSize: 8.5,
                       fontWeight: pw.FontWeight.bold,
                       color: _textSecondary,
                     ),
                   ),
                   pw.Container(
-                    width: 24,
-                    height: 4,
+                    width: 22,
+                    height: 3.5,
                     decoration: pw.BoxDecoration(
                       color: accent,
                       borderRadius: pw.BorderRadius.circular(2),
@@ -725,21 +735,21 @@ class PdfExpenseExporter {
                   ),
                 ],
               ),
-              pw.SizedBox(height: 8),
+              pw.SizedBox(height: 6),
               pw.Container(
                 padding: const pw.EdgeInsets.symmetric(
                   horizontal: 8,
-                  vertical: 5,
+                  vertical: 4,
                 ),
                 decoration: pw.BoxDecoration(
                   color: tintBg,
-                  borderRadius: pw.BorderRadius.circular(8),
+                  borderRadius: pw.BorderRadius.circular(7),
                 ),
                 child: _currencyWidget(
                   value,
                   currencySymbol,
                   pw.TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: pw.FontWeight.bold,
                     color: accent,
                   ),
@@ -759,14 +769,14 @@ class PdfExpenseExporter {
           accent: _incomeGreen,
           tintBg: _incomeSoft,
         ),
-        pw.SizedBox(width: 10),
+        pw.SizedBox(width: 8),
         card(
           label: isArabic ? 'إجمالي المصروف' : 'Total Expense',
           value: totalExpense,
           accent: _expenseRed,
           tintBg: _expenseSoft,
         ),
-        pw.SizedBox(width: 10),
+        pw.SizedBox(width: 8),
         card(
           label: isArabic ? 'الصافي المتبقي' : 'Net Remaining',
           value: remaining,
@@ -796,10 +806,10 @@ class PdfExpenseExporter {
     final visible = categories.where((c) => c.percentage > 0).toList();
 
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: pw.BoxDecoration(
         color: _surfaceSubtle,
-        borderRadius: pw.BorderRadius.circular(12),
+        borderRadius: pw.BorderRadius.circular(11),
         border: pw.Border.all(color: _borderLight, width: 0.8),
       ),
       child: pw.Column(
@@ -811,7 +821,7 @@ class PdfExpenseExporter {
               pw.Text(
                 isArabic ? 'التوزيع النسبي للفئات' : 'Category Distribution',
                 style: pw.TextStyle(
-                  fontSize: 9,
+                  fontSize: 8.8,
                   fontWeight: pw.FontWeight.bold,
                   color: _textSecondary,
                 ),
@@ -822,12 +832,12 @@ class PdfExpenseExporter {
                   children: [
                     pw.Text(
                       isArabic ? 'نسبة الصرف من الدخل: ' : 'Spent of income: ',
-                      style: pw.TextStyle(fontSize: 8.5, color: _textSecondary),
+                      style: pw.TextStyle(fontSize: 8.3, color: _textSecondary),
                     ),
                     _ltrText(
                       '${spendRatio.toStringAsFixed(1)}%',
                       pw.TextStyle(
-                        fontSize: 9,
+                        fontSize: 8.8,
                         fontWeight: pw.FontWeight.bold,
                         color: ratioColor,
                       ),
@@ -836,22 +846,22 @@ class PdfExpenseExporter {
                 ),
             ],
           ),
-          pw.SizedBox(height: 8),
+          pw.SizedBox(height: 6),
           if (visible.isNotEmpty)
             pw.Row(
               children: visible.asMap().entries.map((entry) {
                 final item = entry.value;
-                final flexVal = (item.percentage * 10).round().clamp(15, 1000);
+                final flexVal = (item.percentage * 10).round().clamp(24, 1000);
                 return pw.Expanded(
                   flex: flexVal,
                   child: pw.Container(
-                    height: 8,
+                    height: 7,
                     margin: pw.EdgeInsets.only(
                       left: entry.key == visible.length - 1 ? 0 : 2,
                     ),
                     decoration: pw.BoxDecoration(
                       color: _solidColor(item.colorValue),
-                      borderRadius: pw.BorderRadius.circular(4),
+                      borderRadius: pw.BorderRadius.circular(3.5),
                     ),
                   ),
                 );
@@ -872,13 +882,13 @@ class PdfExpenseExporter {
         pw.Text(
           title,
           style: pw.TextStyle(
-            fontSize: 10.5,
+            fontSize: 10,
             fontWeight: pw.FontWeight.bold,
             color: _textPrimary,
           ),
         ),
         pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 2.5),
           decoration: pw.BoxDecoration(
             color: _surfaceHeader,
             borderRadius: pw.BorderRadius.circular(10),
@@ -886,7 +896,7 @@ class PdfExpenseExporter {
           child: pw.Text(
             badge,
             style: pw.TextStyle(
-              fontSize: 8.5,
+              fontSize: 8.2,
               fontWeight: pw.FontWeight.bold,
               color: _textSecondary,
             ),
@@ -899,10 +909,10 @@ class PdfExpenseExporter {
   static pw.Widget _buildCategoryTableHeader(bool isArabic) {
     final endAlign = isArabic ? pw.TextAlign.left : pw.TextAlign.right;
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: pw.BoxDecoration(
         color: _surfaceHeader,
-        borderRadius: pw.BorderRadius.circular(9),
+        borderRadius: pw.BorderRadius.circular(8),
       ),
       child: pw.Row(
         children: [
@@ -911,7 +921,7 @@ class PdfExpenseExporter {
             child: pw.Text(
               isArabic ? 'الفئة' : 'Category',
               style: pw.TextStyle(
-                fontSize: 9.5,
+                fontSize: 9,
                 fontWeight: pw.FontWeight.bold,
                 color: _textSecondary,
               ),
@@ -923,7 +933,7 @@ class PdfExpenseExporter {
               isArabic ? 'النسبة' : 'Share',
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(
-                fontSize: 9.5,
+                fontSize: 9,
                 fontWeight: pw.FontWeight.bold,
                 color: _textSecondary,
               ),
@@ -935,7 +945,7 @@ class PdfExpenseExporter {
               isArabic ? 'المبلغ' : 'Amount',
               textAlign: endAlign,
               style: pw.TextStyle(
-                fontSize: 9.5,
+                fontSize: 9,
                 fontWeight: pw.FontWeight.bold,
                 color: _textSecondary,
               ),
@@ -965,7 +975,7 @@ class PdfExpenseExporter {
         : '${item.transactionCount} txn${item.transactionCount == 1 ? '' : 's'}';
 
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
       decoration: pw.BoxDecoration(
         color: isZebra ? _surfaceSubtle : _pageCard,
         border: pw.Border(
@@ -980,16 +990,16 @@ class PdfExpenseExporter {
             child: pw.Row(
               children: [
                 pw.Container(
-                  width: 24,
-                  height: 24,
+                  width: 22,
+                  height: 22,
                   decoration: pw.BoxDecoration(
                     color: pastel,
-                    borderRadius: pw.BorderRadius.circular(7),
+                    borderRadius: pw.BorderRadius.circular(6),
                   ),
                   child: pw.Center(
                     child: pw.Container(
-                      width: 8,
-                      height: 8,
+                      width: 7,
+                      height: 7,
                       decoration: pw.BoxDecoration(
                         color: solid,
                         shape: pw.BoxShape.circle,
@@ -997,7 +1007,7 @@ class PdfExpenseExporter {
                     ),
                   ),
                 ),
-                pw.SizedBox(width: 9),
+                pw.SizedBox(width: 8),
                 pw.Expanded(
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -1005,7 +1015,7 @@ class PdfExpenseExporter {
                       pw.Text(
                         item.categoryName,
                         style: pw.TextStyle(
-                          fontSize: 10,
+                          fontSize: 9.8,
                           fontWeight: pw.FontWeight.bold,
                           color: _textPrimary,
                         ),
@@ -1014,7 +1024,7 @@ class PdfExpenseExporter {
                         pw.Text(
                           countText,
                           style: pw.TextStyle(
-                            fontSize: 7.8,
+                            fontSize: 7.5,
                             color: _textSecondary,
                           ),
                         ),
@@ -1051,7 +1061,7 @@ class PdfExpenseExporter {
                   child: _ltrText(
                     '${item.percentage.toStringAsFixed(1)}%',
                     pw.TextStyle(
-                      fontSize: 8.5,
+                      fontSize: 8.3,
                       fontWeight: pw.FontWeight.bold,
                       color: solid,
                     ),
@@ -1070,7 +1080,7 @@ class PdfExpenseExporter {
                 item.totalAmount,
                 currencySymbol,
                 pw.TextStyle(
-                  fontSize: 10,
+                  fontSize: 9.8,
                   fontWeight: pw.FontWeight.bold,
                   color: _textPrimary,
                 ),
@@ -1094,7 +1104,7 @@ class PdfExpenseExporter {
         : '$expenseCount expense${expenseCount == 1 ? '' : 's'}';
 
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: pw.BoxDecoration(
         color: _brandSoft,
         borderRadius: pw.BorderRadius.circular(11),
@@ -1108,7 +1118,7 @@ class PdfExpenseExporter {
               pw.Text(
                 isArabic ? 'إجمالي المصروفات' : 'Total Expenses',
                 style: pw.TextStyle(
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: pw.FontWeight.bold,
                   color: _brandDeep,
                 ),
@@ -1116,7 +1126,7 @@ class PdfExpenseExporter {
               pw.SizedBox(width: 8),
               pw.Text(
                 '($countStr)',
-                style: pw.TextStyle(fontSize: 9, color: _textSecondary),
+                style: pw.TextStyle(fontSize: 8.8, color: _textSecondary),
               ),
             ],
           ),
@@ -1134,7 +1144,7 @@ class PdfExpenseExporter {
                 child: _ltrText(
                   hasCategories ? '100%' : '0%',
                   pw.TextStyle(
-                    fontSize: 9,
+                    fontSize: 8.8,
                     fontWeight: pw.FontWeight.bold,
                     color: _brandBlue,
                   ),
@@ -1145,7 +1155,7 @@ class PdfExpenseExporter {
                 totalExpense,
                 currencySymbol,
                 pw.TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: pw.FontWeight.bold,
                   color: _brandDeep,
                 ),
@@ -1162,9 +1172,9 @@ class PdfExpenseExporter {
     return pw.Container(
       decoration: pw.BoxDecoration(
         color: _surfaceHeader,
-        borderRadius: pw.BorderRadius.circular(9),
+        borderRadius: pw.BorderRadius.circular(8),
       ),
-      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       child: pw.Row(
         children: [
           pw.Expanded(
@@ -1172,7 +1182,7 @@ class PdfExpenseExporter {
             child: pw.Text(
               isArabic ? 'الشهر' : 'Month',
               style: pw.TextStyle(
-                fontSize: 9.5,
+                fontSize: 9,
                 fontWeight: pw.FontWeight.bold,
                 color: _textSecondary,
               ),
@@ -1184,7 +1194,7 @@ class PdfExpenseExporter {
               isArabic ? 'الدخل' : 'Income',
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(
-                fontSize: 9.5,
+                fontSize: 9,
                 fontWeight: pw.FontWeight.bold,
                 color: _textSecondary,
               ),
@@ -1196,7 +1206,7 @@ class PdfExpenseExporter {
               isArabic ? 'المصروف' : 'Expense',
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(
-                fontSize: 9.5,
+                fontSize: 9,
                 fontWeight: pw.FontWeight.bold,
                 color: _textSecondary,
               ),
@@ -1208,7 +1218,7 @@ class PdfExpenseExporter {
               isArabic ? 'المتبقي' : 'Remaining',
               textAlign: endAlign,
               style: pw.TextStyle(
-                fontSize: 9.5,
+                fontSize: 9,
                 fontWeight: pw.FontWeight.bold,
                 color: _textSecondary,
               ),
@@ -1238,7 +1248,7 @@ class PdfExpenseExporter {
           bottom: pw.BorderSide(color: _borderLight, width: 0.6),
         ),
       ),
-      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: pw.Row(
         children: [
           pw.Expanded(
@@ -1316,7 +1326,7 @@ class PdfExpenseExporter {
         : _brandDeep;
 
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: pw.BoxDecoration(
         color: _brandSoft,
         borderRadius: pw.BorderRadius.circular(11),
@@ -1392,14 +1402,16 @@ class PdfExpenseExporter {
     double height = 5,
   }) {
     final clamped = ratio.clamp(0.0, 1.0);
-    final filled = (clamped * 1000).round();
+    final rawFilled = (clamped * 1000).round();
+    // Ensure small non-zero bars are wide enough to avoid PDF arc artifacting
+    final filled = rawFilled == 0 ? 0 : rawFilled.clamp(35, 1000);
     final remaining = 1000 - filled;
 
     return pw.Container(
       height: height,
       decoration: pw.BoxDecoration(
         color: trackColor,
-        borderRadius: pw.BorderRadius.circular(height / 2),
+        borderRadius: pw.BorderRadius.circular(2),
       ),
       child: pw.Row(
         children: [
@@ -1410,7 +1422,7 @@ class PdfExpenseExporter {
                 height: height,
                 decoration: pw.BoxDecoration(
                   color: color,
-                  borderRadius: pw.BorderRadius.circular(height / 2),
+                  borderRadius: pw.BorderRadius.circular(2),
                 ),
               ),
             ),
@@ -1422,7 +1434,7 @@ class PdfExpenseExporter {
 
   static pw.Widget _buildEmptyState(String message) {
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+      padding: const pw.EdgeInsets.symmetric(vertical: 24, horizontal: 16),
       decoration: pw.BoxDecoration(
         color: _surfaceSubtle,
         border: pw.Border(
@@ -1441,16 +1453,16 @@ class PdfExpenseExporter {
   static pw.Widget _buildFooter(pw.Context context, bool isArabic) {
     return pw.Column(
       children: [
-        pw.Container(height: 0.8, color: _borderLight),
-        pw.SizedBox(height: 6),
+        pw.Container(height: 0.7, color: _borderLight),
+        pw.SizedBox(height: 5),
         pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
               isArabic
-                  ? 'أُنشئ تلقائياً عبر تطبيق Nabih Wallet'
+                  ? 'تم الإنشاء تلقائياً عبر تطبيق Nabih Wallet'
                   : 'Generated automatically by Nabih Wallet',
-              style: pw.TextStyle(fontSize: 8.5, color: _textSecondary),
+              style: pw.TextStyle(fontSize: 8.3, color: _textSecondary),
             ),
             pw.Container(
               padding: const pw.EdgeInsets.symmetric(
