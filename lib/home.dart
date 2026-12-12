@@ -278,8 +278,8 @@ class _HomeScreenState extends State<HomeScreen> {
             content: Text(
               AppStrings.format(AppStrings.overdraftWarning, [
                 accountName,
-                '${widget.currencySymbol}${available.toStringAsFixed(0)}',
-                '${widget.currencySymbol}${requested.toStringAsFixed(0)}',
+                '${available.toStringAsFixed(0)} ${widget.currencySymbol}',
+                '${requested.toStringAsFixed(0)} ${widget.currencySymbol}',
               ]),
             ),
             actions: [
@@ -570,7 +570,6 @@ class _HomeScreenState extends State<HomeScreen> {
                               contentPadding: EdgeInsets.zero,
                             ),
                             inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
                               ThousandsSeparatorInputFormatter(),
                             ],
                           ),
@@ -802,13 +801,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         flex: 2,
                         child: FilledButton(
                           onPressed: () async {
-                            final clean = amountController.text.replaceAll(
-                              ',',
-                              '',
-                            );
+                            final clean = ThousandsSeparatorInputFormatter
+                                .normalizeDigits(amountController.text);
                             if (clean.isEmpty) return;
 
-                            final amount = double.parse(clean);
+                            final amount = double.tryParse(clean) ?? 0;
+                            if (amount <= 0) return;
 
                             if (transactionType == 'transfer') {
                               if (selectedToAccount == null) return;
