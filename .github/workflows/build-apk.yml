@@ -50,7 +50,6 @@ jobs:
 
       - name: Configure Android 8+ Compatibility, ProGuard & App Identity
         run: |
-          # 1. Create ProGuard rules to prevent AGP 9 R8 WorkManager/Room startup crash
           cat << 'EOF' > android/app/proguard-rules.pro
           -keep class androidx.work.impl.WorkDatabase { *; }
           -keep class androidx.work.impl.WorkDatabase_Impl { *; }
@@ -62,7 +61,6 @@ jobs:
           -keep class com.nabih.wallet.** { *; }
           EOF
 
-          # 2. Configure minSdk = 24, disable R8 stripping, legacy jniLibs, and updated AndroidX deps
           if [ -f android/app/build.gradle.kts ]; then
             sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
             sed -i 's/minSdkVersion = flutter.minSdkVersion/minSdkVersion = 24/g' android/app/build.gradle.kts
@@ -115,7 +113,6 @@ jobs:
           EOF
           fi
 
-          # 3. Configure AndroidManifest.xml (Disable Impeller for Android 8 + Biometric)
           cat << 'EOF' > android/app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
@@ -160,7 +157,6 @@ jobs:
           </manifest>
           EOF
 
-          # 4. Configure AppCompat Themes across ALL Android versions (Android 8 through Android 16)
           mkdir -p android/app/src/main/res/values \
                    android/app/src/main/res/values-night \
                    android/app/src/main/res/values-v31 \
@@ -181,7 +177,6 @@ jobs:
           cp android/app/src/main/res/values/styles.xml android/app/src/main/res/values-v31/styles.xml
           cp android/app/src/main/res/values/styles.xml android/app/src/main/res/values-night-v31/styles.xml
 
-          # 5. Configure MainActivity as FlutterFragmentActivity
           MAIN_KT=$(find android/app/src/main -name "MainActivity.kt" | head -n 1)
           MAIN_JAVA=$(find android/app/src/main -name "MainActivity.java" | head -n 1)
           if [ -n "$MAIN_KT" ]; then
@@ -194,7 +189,6 @@ jobs:
             printf "%s\n\nimport io.flutter.embedding.android.FlutterFragmentActivity\n\nclass MainActivity : FlutterFragmentActivity()\n" "$PKG" > "$DIR/MainActivity.kt"
           fi
 
-          # 6. Add Nabih Wallet Adaptive Icon (if not uploaded manually)
           mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
           if [ ! -f android/app/src/main/res/drawable/ic_launcher_foreground.xml ]; then
             cat << 'EOF' > android/app/src/main/res/drawable/ic_launcher_foreground.xml
