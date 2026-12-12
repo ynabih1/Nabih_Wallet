@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:wallet/constants/app_strings.dart';
 import 'package:wallet/model.dart';
@@ -16,6 +15,21 @@ class DebtsTab extends StatelessWidget {
   final Function(int oldIndex, int newIndex) onReorderDebts;
   final Function(DebtTransaction, {String? debtName}) onAddDebtTransaction;
   final Function(String) onDeleteDebtTransaction;
+
+  static const _arabicMonths = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
 
   const DebtsTab({
     super.key,
@@ -65,10 +79,18 @@ class DebtsTab extends StatelessWidget {
     (sum, d) => sum + d.initialAmount + _getDebtAdded(d.id),
   );
 
-  String _formatCurrency(double amount) {
+  String _formatCurrency(double amount, {String? forceSign}) {
     final formatted = NumberFormat('#,##0', 'en_US').format(amount.abs());
-    final sign = amount < 0 ? '-' : '';
-    return '$sign$formatted $currencySymbol';
+    final sign = forceSign ?? (amount < 0 ? '-' : '');
+    return '\u200E$sign$formatted\u200E $currencySymbol';
+  }
+
+  String _formatFullDate(BuildContext context, DateTime date) {
+    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    if (isAr) {
+      return '${date.day} ${_arabicMonths[date.month - 1]} ${date.year}';
+    }
+    return DateFormat('MMM d, y', 'en_US').format(date);
   }
 
   String _debtTypeLabel(DebtType type) {
@@ -539,7 +561,10 @@ class DebtsTab extends StatelessWidget {
                             ),
                           ),
                           title: Text(
-                            '${tx.isPayment ? '-' : '+'}${_formatCurrency(tx.amount)}',
+                            _formatCurrency(
+                              tx.amount,
+                              forceSign: tx.isPayment ? '-' : '+',
+                            ),
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: tx.isPayment ? Colors.green : Colors.red,
@@ -547,8 +572,8 @@ class DebtsTab extends StatelessWidget {
                           ),
                           subtitle: Text(
                             tx.note.isNotEmpty
-                                ? '${DateFormat('MMM d, y').format(tx.date)} • ${tx.note}'
-                                : DateFormat('MMM d, y').format(tx.date),
+                                ? '${_formatFullDate(context, tx.date)} • ${tx.note}'
+                                : _formatFullDate(context, tx.date),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -728,10 +753,7 @@ class DebtsTab extends StatelessWidget {
                             ),
                             contentPadding: EdgeInsets.zero,
                           ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            ThousandsSeparatorInputFormatter(),
-                          ],
+                          inputFormatters: [ThousandsSeparatorInputFormatter()],
                         ),
                       ],
                     ),
@@ -789,7 +811,7 @@ class DebtsTab extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            DateFormat('EEEE, MMM d, y').format(selectedDate),
+                            _formatFullDate(context, selectedDate),
                             style: theme.textTheme.bodyMedium,
                           ),
                         ),
@@ -866,10 +888,8 @@ class DebtsTab extends StatelessWidget {
                       flex: 2,
                       child: FilledButton(
                         onPressed: () {
-                          final clean = amountController.text.replaceAll(
-                            ',',
-                            '',
-                          );
+                          final clean = ThousandsSeparatorInputFormatter
+                              .normalizeDigits(amountController.text);
                           if (clean.isEmpty) return;
                           final amount = double.tryParse(clean) ?? 0;
                           if (amount <= 0) return;
@@ -1064,7 +1084,7 @@ class DebtsTab extends StatelessWidget {
     IconData selectedIcon = Icons.payments;
     Color selectedColor = Colors.teal;
 
-    final typeIcons = {
+    const typeIcons = {
       DebtType.personal: Icons.payments,
       DebtType.loan: Icons.account_balance,
       DebtType.card: Icons.credit_card,
@@ -1153,10 +1173,7 @@ class DebtsTab extends StatelessWidget {
                       borderSide: BorderSide.none,
                     ),
                   ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    ThousandsSeparatorInputFormatter(),
-                  ],
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
                 ),
                 const SizedBox(height: 18),
                 Text(
@@ -1243,18 +1260,18 @@ class DebtsTab extends StatelessWidget {
                       flex: 2,
                       child: FilledButton(
                         onPressed: () {
-                          if (nameController.text.trim().isEmpty ||
-                              balanceController.text.isEmpty) {
-                            return;
-                          }
-                          final initialAmount = double.parse(
-                            balanceController.text.replaceAll(',', ''),
-                          );
+                          final name = nameController.text.trim();
+                          final clean = ThousandsSeparatorInputFormatter
+                              .normalizeDigits(balanceController.text);
+                          if (name.isEmpty || clean.isEmpty) return;
+                          final initialAmount = double.tryParse(clean) ?? 0;
+                          if (initialAmount <= 0) return;
+
                           onAddDebt(
                             Debt(
                               id: DateTime.now().millisecondsSinceEpoch
                                   .toString(),
-                              name: nameController.text.trim(),
+                              name: name,
                               type: selectedType,
                               initialAmount: initialAmount,
                               icon: selectedIcon,
