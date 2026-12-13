@@ -33,68 +33,204 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Bundle Cairo & Outfit Fonts (matching UI Preview)
+      - name: Bundle Cairo & Outfit Static TTFs (Full Arabic PDF Presentation Forms)
         run: |
+          python3 -m pip install --quiet --break-system-packages fonttools 2>/dev/null || python3 -m pip install --quiet fonttools
           mkdir -p assets/fonts
           python3 - << 'PYEOF'
-          import os, re, urllib.request
+          import os, urllib.request
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
 
-          def download_google_font(family_query, out_map):
-              req = urllib.request.Request(
-                  f"https://fonts.googleapis.com/css?family={family_query}",
-                  headers={"User-Agent": "Mozilla/5.0 (Linux; U; Android 2.2; en-us)"}
+          cairo_var = "/tmp/Cairo_var.ttf"
+          outfit_var = "/tmp/Outfit_var.ttf"
+
+          urllib.request.urlretrieve(
+              "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf",
+              cairo_var,
+          )
+          urllib.request.urlretrieve(
+              "https://raw.githubusercontent.com/google/fonts/main/ofl/outfit/Outfit%5Bwght%5D.ttf",
+              outfit_var,
+          )
+
+          # Complete Unicode Arabic Presentation Forms-B table emitted by dart_pdf
+          # (base_cp, isol, fina, init, medi)
+          ARABIC_FORMS = [
+              (0x0621, 0xFE80, None,   None,   None),
+              (0x0622, 0xFE81, 0xFE82, None,   None),
+              (0x0623, 0xFE83, 0xFE84, None,   None),
+              (0x0624, 0xFE85, 0xFE86, None,   None),
+              (0x0625, 0xFE87, 0xFE88, None,   None),
+              (0x0626, 0xFE89, 0xFE8A, 0xFE8B, 0xFE8C),
+              (0x0627, 0xFE8D, 0xFE8E, None,   None),
+              (0x0628, 0xFE8F, 0xFE90, 0xFE91, 0xFE92),
+              (0x0629, 0xFE93, 0xFE94, None,   None),
+              (0x062A, 0xFE95, 0xFE96, 0xFE97, 0xFE98),
+              (0x062B, 0xFE99, 0xFE9A, 0xFE9B, 0xFE9C),
+              (0x062C, 0xFE9D, 0xFE9E, 0xFE9F, 0xFEA0),
+              (0x062D, 0xFEA1, 0xFEA2, 0xFEA3, 0xFEA4),
+              (0x062E, 0xFEA5, 0xFEA6, 0xFEA7, 0xFEA8),
+              (0x062F, 0xFEA9, 0xFEAA, None,   None),
+              (0x0630, 0xFEAB, 0xFEAC, None,   None),
+              (0x0631, 0xFEAD, 0xFEAE, None,   None),
+              (0x0632, 0xFEAF, 0xFEB0, None,   None),
+              (0x0633, 0xFEB1, 0xFEB2, 0xFEB3, 0xFEB4),
+              (0x0634, 0xFEB5, 0xFEB6, 0xFEB7, 0xFEB8),
+              (0x0635, 0xFEB9, 0xFEBA, 0xFEBB, 0xFEBC),
+              (0x0636, 0xFEBD, 0xFEBE, 0xFEBF, 0xFEC0),
+              (0x0637, 0xFEC1, 0xFEC2, 0xFEC3, 0xFEC4),
+              (0x0638, 0xFEC5, 0xFEC6, 0xFEC7, 0xFEC8),
+              (0x0639, 0xFEC9, 0xFECA, 0xFECB, 0xFECC),
+              (0x063A, 0xFECD, 0xFECE, 0xFECF, 0xFED0),
+              (0x0641, 0xFED1, 0xFED2, 0xFED3, 0xFED4),
+              (0x0642, 0xFED5, 0xFED6, 0xFED7, 0xFED8),
+              (0x0643, 0xFED9, 0xFEDA, 0xFEDB, 0xFEDC),
+              (0x0644, 0xFEDD, 0xFEDE, 0xFEDF, 0xFEE0),
+              (0x0645, 0xFEE1, 0xFEE2, 0xFEE3, 0xFEE4),
+              (0x0646, 0xFEE5, 0xFEE6, 0xFEE7, 0xFEE8),
+              (0x0647, 0xFEE9, 0xFEEA, 0xFEEB, 0xFEEC),
+              (0x0648, 0xFEED, 0xFEEE, None,   None),
+              (0x0649, 0xFEEF, 0xFEF0, None,   None),
+              (0x064A, 0xFEF1, 0xFEF2, 0xFEF3, 0xFEF4),
+          ]
+
+          LAM_ALEF = [
+              (0x0622, 0xFEF5, 0xFEF6),
+              (0x0623, 0xFEF7, 0xFEF8),
+              (0x0625, 0xFEF9, 0xFEFA),
+              (0x0627, 0xFEFB, 0xFEFC),
+          ]
+
+          def patch_arabic_cmap(ttfont):
+              best_cmap = ttfont.getBestCmap() or {}
+              feature_maps = {"init": {}, "medi": {}, "fina": {}}
+              ligature_map = {}
+
+              if "GSUB" in ttfont:
+                  gsub = ttfont["GSUB"].table
+                  lookups = gsub.LookupList.Lookup
+                  for feat_rec in gsub.FeatureList.FeatureRecord:
+                      tag = feat_rec.FeatureTag
+                      if tag in feature_maps:
+                          for lidx in feat_rec.Feature.LookupListIndex:
+                              for sub in lookups[lidx].SubTable:
+                                  real_sub = getattr(sub, "ExtSubTable", sub)
+                                  mapping = getattr(real_sub, "mapping", None)
+                                  if isinstance(mapping, dict):
+                                      for src, dst in mapping.items():
+                                          feature_maps[tag].setdefault(src, dst)
+                      elif tag in ("rlig", "liga", "ccmp"):
+                          for lidx in feat_rec.Feature.LookupListIndex:
+                              for sub in lookups[lidx].SubTable:
+                                  real_sub = getattr(sub, "ExtSubTable", sub)
+                                  ligs = getattr(real_sub, "ligatures", None)
+                                  if isinstance(ligs, dict):
+                                      for first_g, lig_list in ligs.items():
+                                          for lig in lig_list:
+                                              if len(lig.Component) == 1:
+                                                  ligature_map.setdefault(
+                                                      (first_g, lig.Component[0]),
+                                                      lig.LigGlyph,
+                                                  )
+
+              additions = {}
+              for base_cp, isol_cp, fina_cp, init_cp, medi_cp in ARABIC_FORMS:
+                  base_g = best_cmap.get(base_cp)
+                  if not base_g:
+                      continue
+                  if isol_cp and isol_cp not in best_cmap:
+                      additions[isol_cp] = base_g
+                  if fina_cp and fina_cp not in best_cmap:
+                      additions[fina_cp] = feature_maps["fina"].get(base_g, base_g)
+                  if init_cp and init_cp not in best_cmap:
+                      additions[init_cp] = feature_maps["init"].get(base_g, base_g)
+                  if medi_cp and medi_cp not in best_cmap:
+                      additions[medi_cp] = feature_maps["medi"].get(base_g, base_g)
+
+              lam_g = best_cmap.get(0x0644)
+              if lam_g:
+                  lam_init = feature_maps["init"].get(lam_g, lam_g)
+                  lam_medi = feature_maps["medi"].get(lam_g, lam_g)
+                  for alef_cp, isol_lig_cp, fina_lig_cp in LAM_ALEF:
+                      alef_g = best_cmap.get(alef_cp)
+                      if not alef_g:
+                          continue
+                      alef_fina = feature_maps["fina"].get(alef_g, alef_g)
+                      isol_lig = (
+                          best_cmap.get(isol_lig_cp)
+                          or ligature_map.get((lam_init, alef_fina))
+                          or ligature_map.get((lam_g, alef_g))
+                          or ligature_map.get((lam_g, alef_fina))
+                      )
+                      fina_lig = (
+                          best_cmap.get(fina_lig_cp)
+                          or ligature_map.get((lam_medi, alef_fina))
+                          or (feature_maps["fina"].get(isol_lig) if isol_lig else None)
+                          or isol_lig
+                      )
+                      if isol_lig and isol_lig_cp not in best_cmap:
+                          additions[isol_lig_cp] = isol_lig
+                      if fina_lig and fina_lig_cp not in best_cmap:
+                          additions[fina_lig_cp] = fina_lig
+
+              for subtable in ttfont["cmap"].tables:
+                  if subtable.isUnicode():
+                      for cp, glyph_name in additions.items():
+                          if subtable.format == 4 and cp > 0xFFFF:
+                              continue
+                          subtable.cmap.setdefault(cp, glyph_name)
+
+          cairo_weights = {
+              "Cairo-Regular.ttf": 400,
+              "Cairo-Medium.ttf": 500,
+              "Cairo-SemiBold.ttf": 600,
+              "Cairo-Bold.ttf": 700,
+              "Cairo-ExtraBold.ttf": 800,
+          }
+          for filename, wght in cairo_weights.items():
+              out_path = os.path.join("assets/fonts", filename)
+              font = TTFont(cairo_var)
+              static_font = instantiateVariableFont(font, {"wght": wght, "slnt": 0}, inplace=True)
+              patch_arabic_cmap(static_font)
+              static_font.save(out_path)
+
+              verify = TTFont(out_path)
+              assert "fvar" not in verify, f"{filename} is still a variable font"
+              assert "glyf" in verify, f"{filename} is missing glyf table"
+              bmp_sub = verify["cmap"].getcmap(3, 1)
+              assert bmp_sub is not None, f"{filename} missing Windows BMP cmap (3,1)"
+              glyph_set = set(verify.getGlyphOrder())
+              required_cps = (
+                  0x0627, 0x062C, 0x062F, 0x0645,
+                  0xFE8D, 0xFE8E, 0xFE92, 0xFE93, 0xFE94,
+                  0xFE9D, 0xFE9F, 0xFEA9, 0xFEAE, 0xFEB4,
+                  0xFEE1, 0xFEE3, 0xFEE4, 0xFEF3, 0xFEFB, 0xFEFC,
               )
-              css = urllib.request.urlopen(req, timeout=25).read().decode("utf-8")
-              for block in css.split("@font-face"):
-                  w = re.search(r"font-weight:\s*(\d+)", block)
-                  u = re.search(r"url\((https://[^)]+\.ttf)\)", block)
-                  if w and u and w.group(1) in out_map:
-                      target = out_map[w.group(1)]
-                      if not os.path.exists(target):
-                          urllib.request.urlretrieve(u.group(1), target)
-                          print("Downloaded", target)
+              for cp in required_cps:
+                  g = bmp_sub.cmap.get(cp)
+                  assert g and g != ".notdef" and g in glyph_set, (
+                      f"{filename} missing valid Arabic glyph for U+{cp:04X}"
+                  )
+              print(f"Generated {out_path} ({os.path.getsize(out_path)} bytes, static + full Arabic PDF forms verified)")
 
-          download_google_font("Cairo:400,500,600,700,800", {
-              "400": "assets/fonts/Cairo-Regular.ttf",
-              "500": "assets/fonts/Cairo-Medium.ttf",
-              "600": "assets/fonts/Cairo-SemiBold.ttf",
-              "700": "assets/fonts/Cairo-Bold.ttf",
-              "800": "assets/fonts/Cairo-ExtraBold.ttf",
-          })
-          download_google_font("Outfit:400,500,600,700,800", {
-              "400": "assets/fonts/Outfit-Regular.ttf",
-              "500": "assets/fonts/Outfit-Medium.ttf",
-              "600": "assets/fonts/Outfit-SemiBold.ttf",
-              "700": "assets/fonts/Outfit-Bold.ttf",
-              "800": "assets/fonts/Outfit-ExtraBold.ttf",
-          })
-
-          fallback_cairo = "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf"
-          for fname in [
-              "Cairo-Regular.ttf",
-              "Cairo-Medium.ttf",
-              "Cairo-SemiBold.ttf",
-              "Cairo-Bold.ttf",
-              "Cairo-ExtraBold.ttf",
-          ]:
-              path = os.path.join("assets/fonts", fname)
-              if not os.path.exists(path) or os.path.getsize(path) < 10000:
-                  urllib.request.urlretrieve(fallback_cairo, path)
-                  print("Fallback downloaded", path)
-
-          fallback_outfit = "https://raw.githubusercontent.com/google/fonts/main/ofl/outfit/Outfit%5Bwght%5D.ttf"
-          for fname in [
-              "Outfit-Regular.ttf",
-              "Outfit-Medium.ttf",
-              "Outfit-SemiBold.ttf",
-              "Outfit-Bold.ttf",
-              "Outfit-ExtraBold.ttf",
-          ]:
-              path = os.path.join("assets/fonts", fname)
-              if not os.path.exists(path) or os.path.getsize(path) < 10000:
-                  urllib.request.urlretrieve(fallback_outfit, path)
-                  print("Fallback downloaded", path)
+          outfit_weights = {
+              "Outfit-Regular.ttf": 400,
+              "Outfit-Medium.ttf": 500,
+              "Outfit-SemiBold.ttf": 600,
+              "Outfit-Bold.ttf": 700,
+              "Outfit-ExtraBold.ttf": 800,
+          }
+          for filename, wght in outfit_weights.items():
+              out_path = os.path.join("assets/fonts", filename)
+              font = TTFont(outfit_var)
+              static_font = instantiateVariableFont(font, {"wght": wght}, inplace=True)
+              static_font.save(out_path)
+              verify = TTFont(out_path)
+              assert "fvar" not in verify, f"{filename} is still a variable font"
+              print(f"Generated {out_path} ({os.path.getsize(out_path)} bytes, static verified)")
           PYEOF
+          rm -f /tmp/Cairo_var.ttf /tmp/Outfit_var.ttf
           ls -lh assets/fonts/
 
       - name: Auto-Generate Android Project (if missing)
