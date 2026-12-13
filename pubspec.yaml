@@ -15,6 +15,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   provider: ^6.1.2
   dynamic_color: ^1.9.0
+  material_symbols_icons: ^4.2960.0
   shared_preferences: ^2.3.3
   local_auth: ^2.3.0
   crypto: ^3.0.6
@@ -24,7 +25,6 @@ dependencies:
   path_provider: ^2.1.5
   home_widget: ^0.7.0
   pdf: ^3.11.1
-  printing: ^5.13.4
 
 dev_dependencies:
   flutter_test:
@@ -40,9 +40,23 @@ flutter:
       fonts:
         - asset: assets/fonts/Cairo-Regular.ttf
           weight: 400
+        - asset: assets/fonts/Cairo-Medium.ttf
+          weight: 500
         - asset: assets/fonts/Cairo-SemiBold.ttf
           weight: 600
         - asset: assets/fonts/Cairo-Bold.ttf
           weight: 700
         - asset: assets/fonts/Cairo-ExtraBold.ttf
+          weight: 800
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Outfit-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Outfit-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Outfit-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Outfit-ExtraBold.ttf
           weight: 800
