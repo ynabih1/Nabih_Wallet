@@ -1,6 +1,5 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:wallet/constants/app_strings.dart';
 import 'package:wallet/model.dart';
@@ -14,7 +13,7 @@ import 'package:wallet/utils/input_formatters.dart';
 class HomeScreen extends StatefulWidget {
   final String currency;
   final String currencySymbol;
-  final DateTime finalDate;
+  final DateTime? finalDate;
   final List<Transaction> transactions;
   final List<Category> categories;
   final List<Debt> debts;
@@ -43,7 +42,7 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.currency,
     required this.currencySymbol,
-    required this.finalDate,
+    this.finalDate,
     required this.transactions,
     required this.categories,
     required this.debts,
@@ -81,7 +80,6 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isFabExtended = true;
   double _lastScrollOffset = 0;
   static const double _scrollThreshold = 10.0;
-  bool _dateExpiredDialogShown = false;
 
   @override
   void initState() {
@@ -116,124 +114,6 @@ class _HomeScreenState extends State<HomeScreen> {
       default:
         return AppStrings.appName;
     }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _checkFinalDate();
-  }
-
-  void _checkFinalDate() {
-    if (_dateExpiredDialogShown) return;
-    final now = widget.debugCurrentDate ?? DateTime.now();
-    final finalDate = widget.finalDate;
-    final today = DateTime(now.year, now.month, now.day);
-    final deadline = DateTime(finalDate.year, finalDate.month, finalDate.day);
-
-    if (today.isAfter(deadline)) {
-      _dateExpiredDialogShown = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showDateExpiredDialog();
-      });
-    }
-  }
-
-  void _showDateExpiredDialog() {
-    final formattedDate =
-        '${widget.finalDate.day}/${widget.finalDate.month}/${widget.finalDate.year}';
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          icon: Icon(
-            Symbols.calendar_today_rounded,
-            color: Theme.of(context).colorScheme.error,
-            size: 44,
-          ),
-          title: Text(AppStrings.budgetPeriodEnded),
-          content: Text(
-            AppStrings.format(AppStrings.budgetEndedOn, [formattedDate]),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => SystemNavigator.pop(),
-              child: Text(AppStrings.exitApp),
-            ),
-            FilledButton(
-              onPressed: () => _showUpdateDateDialog(context),
-              child: Text(AppStrings.setNewDate),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showUpdateDateDialog(BuildContext dialogContext) {
-    DateTime selectedDate = DateTime.now().add(const Duration(days: 30));
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => PopScope(
-        canPop: false,
-        child: StatefulBuilder(
-          builder: (context, setState) {
-            final formattedSelected =
-                '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}';
-
-            return AlertDialog(
-              title: Text(AppStrings.setNewEndDate),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '${AppStrings.selected}: $formattedSelected',
-                    style: AppTypography.numeric(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.tonal(
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: selectedDate,
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(
-                          const Duration(days: 3650),
-                        ),
-                      );
-                      if (picked != null) {
-                        setState(() => selectedDate = picked);
-                      }
-                    },
-                    child: Text(AppStrings.chooseDate),
-                  ),
-                ],
-              ),
-              actions: [
-                FilledButton(
-                  onPressed: () {
-                    _dateExpiredDialogShown = false;
-                    widget.onUpdateFinalDate?.call(selectedDate);
-                    Navigator.pop(context);
-                    Navigator.pop(dialogContext);
-                  },
-                  child: Text(AppStrings.confirm),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
   }
 
   void _onPageChanged(int index) {
@@ -380,15 +260,12 @@ class _HomeScreenState extends State<HomeScreen> {
               OverviewTab(
                 currency: widget.currency,
                 currencySymbol: widget.currencySymbol,
-                finalDate: widget.finalDate,
                 transactions: widget.transactions,
                 categories: widget.categories,
                 onNavigateToTransactions: () => _onNavTapped(2),
                 onDeleteTransaction: widget.onDeleteTransaction,
                 onUpdateTransaction: widget.onUpdateTransaction,
-                onUpdateFinalDate: widget.onUpdateFinalDate,
                 debugCurrentDate: widget.debugCurrentDate,
-                onDebugDateChange: widget.onDebugDateChange,
               ),
             ),
             _wrapScrollListener(
