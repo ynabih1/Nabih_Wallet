@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:material_symbols_icons/symbols.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +14,8 @@ import 'package:wallet/constants/app_strings.dart';
 import 'package:wallet/manager/language_manager.dart';
 import 'package:wallet/manager/theme_manager.dart';
 import 'package:wallet/model.dart';
+import 'package:wallet/theme/app_theme.dart';
+import 'package:wallet/widgets/app_switch.dart';
 
 class SettingsTab extends StatefulWidget {
   final Future<void> Function(String)? onImportData;
@@ -104,7 +107,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   _biometricType,
                 ]),
               ),
-              backgroundColor: Colors.green,
               duration: const Duration(seconds: 2),
             ),
           );
@@ -118,7 +120,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   e.toString(),
                 ]),
               ),
-              backgroundColor: Colors.red,
               duration: const Duration(seconds: 3),
             ),
           );
@@ -152,103 +153,138 @@ class _SettingsTabState extends State<SettingsTab> {
     }
   }
 
+  IconData _chevronIcon(BuildContext context) {
+    return Directionality.of(context) == TextDirection.rtl
+        ? Symbols.chevron_left_rounded
+        : Symbols.chevron_right_rounded;
+  }
+
+  List<Category> get _visibleCategories {
+    if (widget.categories == null) return const [];
+    return widget.categories!
+        .where((c) => c.name.trim().toLowerCase() != 'transfer')
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     AppStrings.init(context);
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
+    final bottomClearance = 176.0 + MediaQuery.of(context).padding.bottom;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       children: [
         if (_biometricAvailable) ...[
           _buildSectionLabel(
             theme,
-            Icons.security_outlined,
+            Symbols.security_rounded,
             AppStrings.security,
           ),
           const SizedBox(height: 8),
           Material(
-            color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+            color: colorScheme.secondaryContainer,
             borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
-            child: SwitchListTile(
-              secondary: _iconBox(
+            child: ListTile(
+              onTap: widget.onBiometricChanged != null
+                  ? () => _toggleBiometric(!(widget.biometricEnabled ?? false))
+                  : null,
+              leading: _iconBox(
                 theme,
-                Icons.fingerprint,
-                theme.colorScheme.primary,
+                Symbols.fingerprint_rounded,
+                colorScheme.primary,
               ),
-              title: Text('$_biometricType ${AppStrings.biometricLock}'),
+              title: Text(
+                '$_biometricType ${AppStrings.biometricLock}',
+                style: AppTypography.cardTitle(colorScheme.onSurface),
+              ),
               subtitle: Text(
                 (widget.biometricEnabled ?? false)
                     ? '${AppStrings.appIsLockedWith} $_biometricType'
                     : AppStrings.format(AppStrings.requireToOpenApp, [
                         _biometricType,
                       ]),
+                style: AppTypography.secondary(
+                  colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
               ),
-              value: widget.biometricEnabled ?? false,
-              onChanged: widget.onBiometricChanged != null
-                  ? _toggleBiometric
-                  : null,
+              trailing: AppSwitch(
+                value: widget.biometricEnabled ?? false,
+                onChanged:
+                    widget.onBiometricChanged != null ? _toggleBiometric : null,
+              ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
         ],
-
         _buildSectionLabel(
           theme,
-          Icons.palette_outlined,
+          Symbols.palette_rounded,
           AppStrings.appearance,
         ),
         const SizedBox(height: 8),
         _buildAppearanceSection(context, theme),
-        const SizedBox(height: 20),
-
-        _buildSectionLabel(theme, Icons.language_outlined, AppStrings.language),
+        const SizedBox(height: 18),
+        _buildSectionLabel(
+          theme,
+          Symbols.language_rounded,
+          AppStrings.language,
+        ),
         const SizedBox(height: 8),
         _buildLanguageSection(context, theme),
-        const SizedBox(height: 20),
-
+        const SizedBox(height: 18),
         if (widget.categories != null) ...[
           _buildSectionLabel(
             theme,
-            Icons.category_outlined,
+            Symbols.category_rounded,
             AppStrings.categories,
           ),
           const SizedBox(height: 8),
           Material(
-            color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+            color: colorScheme.secondaryContainer,
             borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: _iconBox(
                 theme,
-                Icons.edit_outlined,
-                theme.colorScheme.primary,
+                Symbols.edit_rounded,
+                colorScheme.primary,
               ),
-              title: Text(AppStrings.manageCategories),
+              title: Text(
+                AppStrings.manageCategories,
+                style: AppTypography.cardTitle(colorScheme.onSurface),
+              ),
               subtitle: Text(
                 AppStrings.format(AppStrings.categoriesCount, [
-                  widget.categories!.length.toString(),
+                  _visibleCategories.length.toString(),
                 ]),
+                style: AppTypography.numeric(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
               trailing: Icon(
-                Icons.chevron_right,
-                color: theme.colorScheme.onSurfaceVariant,
+                _chevronIcon(context),
+                color: colorScheme.onSurfaceVariant,
               ),
               onTap: () => _showCategoriesManagement(context),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
         ],
-
         _buildSectionLabel(
           theme,
-          Icons.cloud_outlined,
+          Symbols.cloud_rounded,
           AppStrings.dataManagement,
         ),
         const SizedBox(height: 8),
         Material(
-          color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+          color: colorScheme.secondaryContainer,
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -256,85 +292,114 @@ class _SettingsTabState extends State<SettingsTab> {
               ListTile(
                 leading: _iconBox(
                   theme,
-                  Icons.upload_file,
-                  Colors.green,
-                  bgColor: Colors.green.withOpacity(0.12),
+                  Symbols.upload_file_rounded,
+                  appColors.exportAccent,
+                  bgColor: appColors.exportAccent.withAlpha(0x24),
                 ),
-                title: Text(AppStrings.exportData),
-                subtitle: Text(AppStrings.saveDataBackup),
+                title: Text(
+                  AppStrings.exportData,
+                  style: AppTypography.cardTitle(colorScheme.onSurface),
+                ),
+                subtitle: Text(
+                  AppStrings.saveDataBackup,
+                  style: AppTypography.secondary(
+                    colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
                 trailing: Icon(
-                  Icons.chevron_right,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  _chevronIcon(context),
+                  color: colorScheme.onSurfaceVariant,
                 ),
                 onTap: () => _showExportOptionsSheet(context),
               ),
               Divider(
                 height: 1,
                 indent: 72,
-                color: theme.colorScheme.outlineVariant.withOpacity(0.5),
+                color: colorScheme.outlineVariant.withOpacity(0.45),
               ),
               ListTile(
                 leading: _iconBox(
                   theme,
-                  Icons.download,
-                  Colors.blue,
-                  bgColor: Colors.blue.withOpacity(0.12),
+                  Symbols.download_rounded,
+                  appColors.importAccent,
+                  bgColor: appColors.importAccent.withAlpha(0x24),
                 ),
-                title: Text(AppStrings.importData),
-                subtitle: Text(AppStrings.restoreFromBackup),
+                title: Text(
+                  AppStrings.importData,
+                  style: AppTypography.cardTitle(colorScheme.onSurface),
+                ),
+                subtitle: Text(
+                  AppStrings.restoreFromBackup,
+                  style: AppTypography.secondary(
+                    colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
                 trailing: Icon(
-                  Icons.chevron_right,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  _chevronIcon(context),
+                  color: colorScheme.onSurfaceVariant,
                 ),
                 onTap: () => _handleImport(context),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
-
+        const SizedBox(height: 18),
         _buildSectionLabel(
           theme,
-          Icons.warning_outlined,
+          Symbols.warning_rounded,
           AppStrings.dangerZone,
-          color: theme.colorScheme.error,
+          color: colorScheme.error,
         ),
         const SizedBox(height: 8),
         Material(
-          color: theme.colorScheme.errorContainer.withOpacity(0.3),
+          color: colorScheme.errorContainer.withOpacity(0.35),
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: ListTile(
             leading: _iconBox(
               theme,
-              Icons.delete_outline,
-              theme.colorScheme.error,
-              bgColor: theme.colorScheme.errorContainer.withOpacity(0.5),
+              Symbols.delete_rounded,
+              colorScheme.error,
+              bgColor: colorScheme.errorContainer.withOpacity(0.6),
             ),
-            title: Text(AppStrings.resetAllData),
-            subtitle: Text(AppStrings.deleteAllTransactions),
-            trailing: Icon(Icons.chevron_right, color: theme.colorScheme.error),
+            title: Text(
+              AppStrings.resetAllData,
+              style: AppTypography.cardTitle(colorScheme.onSurface),
+            ),
+            subtitle: Text(
+              AppStrings.deleteAllTransactions,
+              style: AppTypography.secondary(
+                colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
+            ),
+            trailing: Icon(_chevronIcon(context), color: colorScheme.error),
             onTap: () => showDialog(
               context: context,
-              builder: (context) => AlertDialog(
-                icon: const Icon(
-                  Icons.warning_rounded,
-                  color: Colors.red,
-                  size: 48,
+              builder: (dialogCtx) => AlertDialog(
+                icon: Icon(
+                  Symbols.warning_rounded,
+                  color: colorScheme.error,
+                  size: 44,
                 ),
                 title: Text(AppStrings.resetDataQuestion),
                 content: Text(AppStrings.resetWarning),
                 actions: [
                   TextButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () => Navigator.pop(dialogCtx),
                     child: Text(AppStrings.cancel),
                   ),
                   FilledButton(
                     onPressed: () {
-                      Navigator.pop(context);
+                      Navigator.pop(dialogCtx);
                       widget.onReset?.call();
                     },
-                    style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colorScheme.error,
+                      foregroundColor: colorScheme.onError,
+                    ),
                     child: Text(AppStrings.reset),
                   ),
                 ],
@@ -342,8 +407,7 @@ class _SettingsTabState extends State<SettingsTab> {
             ),
           ),
         ),
-
-        const SizedBox(height: 100),
+        SizedBox(height: bottomClearance),
       ],
     );
   }
@@ -363,10 +427,12 @@ class _SettingsTabState extends State<SettingsTab> {
           const SizedBox(width: 6),
           Text(
             label.toUpperCase(),
-            style: theme.textTheme.labelSmall?.copyWith(
+            style: TextStyle(
+              fontFamily: AppTypography.textFamily,
+              fontSize: 11,
               color: c,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.7,
             ),
           ),
         ],
@@ -384,7 +450,7 @@ class _SettingsTabState extends State<SettingsTab> {
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: bgColor ?? theme.colorScheme.secondaryContainer.withOpacity(0.5),
+        color: bgColor ?? theme.colorScheme.secondaryContainer,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Icon(icon, color: iconColor, size: 20),
@@ -392,9 +458,25 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Widget _buildAppearanceSection(BuildContext context, ThemeData theme) {
+    final colorScheme = theme.colorScheme;
     final themeManager = Provider.of<ThemeManager>(context);
+
+    void onDynamicToggle(bool value) {
+      themeManager.setUseDynamicColor(value);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            value
+                ? AppStrings.dynamicColorsEnabled
+                : AppStrings.dynamicColorsDisabled,
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+
     return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      color: colorScheme.secondaryContainer,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -403,51 +485,58 @@ class _SettingsTabState extends State<SettingsTab> {
             leading: _iconBox(
               theme,
               themeManager.themeMode == ThemeMode.light
-                  ? Icons.light_mode
+                  ? Symbols.light_mode_rounded
                   : themeManager.themeMode == ThemeMode.dark
-                  ? Icons.dark_mode
-                  : Icons.brightness_auto,
-              theme.colorScheme.primary,
+                      ? Symbols.dark_mode_rounded
+                      : Symbols.brightness_auto_rounded,
+              colorScheme.primary,
             ),
-            title: Text(AppStrings.theme),
-            subtitle: Text(_localizedThemeLabel(themeManager.themeMode)),
+            title: Text(
+              AppStrings.theme,
+              style: AppTypography.cardTitle(colorScheme.onSurface),
+            ),
+            subtitle: Text(
+              _localizedThemeLabel(themeManager.themeMode),
+              style: AppTypography.secondary(
+                colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
+            ),
             trailing: Icon(
-              Icons.chevron_right,
-              color: theme.colorScheme.onSurfaceVariant,
+              _chevronIcon(context),
+              color: colorScheme.onSurfaceVariant,
             ),
             onTap: () => _showThemeModeDialog(context),
           ),
           Divider(
             height: 1,
             indent: 72,
-            color: theme.colorScheme.outlineVariant.withOpacity(0.5),
+            color: colorScheme.outlineVariant.withOpacity(0.45),
           ),
-          SwitchListTile(
-            secondary: _iconBox(
+          ListTile(
+            onTap: () => onDynamicToggle(!themeManager.useDynamicColor),
+            leading: _iconBox(
               theme,
-              Icons.colorize,
-              theme.colorScheme.primary,
+              Symbols.colorize_rounded,
+              colorScheme.primary,
             ),
-            title: Text(AppStrings.materialYou),
+            title: Text(
+              AppStrings.materialYou,
+              style: AppTypography.cardTitle(colorScheme.onSurface),
+            ),
             subtitle: Text(
               themeManager.useDynamicColor
                   ? AppStrings.usingSystemColors
                   : AppStrings.usingDefaultColors,
+              style: AppTypography.secondary(
+                colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
             ),
-            value: themeManager.useDynamicColor,
-            onChanged: (value) {
-              themeManager.setUseDynamicColor(value);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    value
-                        ? AppStrings.dynamicColorsEnabled
-                        : AppStrings.dynamicColorsDisabled,
-                  ),
-                  duration: const Duration(seconds: 2),
-                ),
-              );
-            },
+            trailing: AppSwitch(
+              value: themeManager.useDynamicColor,
+              onChanged: onDynamicToggle,
+            ),
           ),
         ],
       ),
@@ -455,20 +544,32 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Widget _buildLanguageSection(BuildContext context, ThemeData theme) {
+    final colorScheme = theme.colorScheme;
     final languageManager = Provider.of<LanguageManager>(context);
     return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      color: colorScheme.secondaryContainer,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: ListTile(
-        leading: _iconBox(theme, Icons.translate, theme.colorScheme.primary),
-        title: Text(AppStrings.changeLanguage),
+        leading: _iconBox(
+          theme,
+          Symbols.translate_rounded,
+          colorScheme.primary,
+        ),
+        title: Text(
+          AppStrings.changeLanguage,
+          style: AppTypography.cardTitle(colorScheme.onSurface),
+        ),
         subtitle: Text(
           '${AppStrings.currentLanguage}: ${languageManager.getLanguageLabel()}',
+          style: AppTypography.secondary(
+            colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
         ),
         trailing: Icon(
-          Icons.chevron_right,
-          color: theme.colorScheme.onSurfaceVariant,
+          _chevronIcon(context),
+          color: colorScheme.onSurfaceVariant,
         ),
         onTap: () => _showLanguageDialog(context),
       ),
@@ -477,14 +578,16 @@ class _SettingsTabState extends State<SettingsTab> {
 
   void _showThemeModeDialog(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
     final themeManager = Provider.of<ThemeManager>(context, listen: false);
 
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (sheetCtx) => Container(
         decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
+          color: colorScheme.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SafeArea(
@@ -494,54 +597,58 @@ class _SettingsTabState extends State<SettingsTab> {
               const SizedBox(height: 16),
               _dragHandle(theme),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
                 child: Text(
                   AppStrings.chooseTheme,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
-              const Divider(height: 1),
+              Divider(
+                height: 1,
+                color: colorScheme.outlineVariant.withOpacity(0.4),
+              ),
               _buildThemeOption(
-                context,
+                sheetCtx,
                 theme,
                 themeManager,
                 ThemeMode.light,
-                Icons.light_mode,
+                Symbols.light_mode_rounded,
                 AppStrings.light,
                 AppStrings.alwaysUseLightTheme,
-                Colors.amber,
+                appColors.themeLightAccent,
               ),
               Divider(
                 height: 1,
                 indent: 72,
-                color: theme.colorScheme.outlineVariant,
+                color: colorScheme.outlineVariant.withOpacity(0.4),
               ),
               _buildThemeOption(
-                context,
+                sheetCtx,
                 theme,
                 themeManager,
                 ThemeMode.dark,
-                Icons.dark_mode,
+                Symbols.dark_mode_rounded,
                 AppStrings.dark,
                 AppStrings.alwaysUseDarkTheme,
-                Colors.indigo,
+                appColors.themeDarkAccent,
               ),
               Divider(
                 height: 1,
                 indent: 72,
-                color: theme.colorScheme.outlineVariant,
+                color: colorScheme.outlineVariant.withOpacity(0.4),
               ),
               _buildThemeOption(
-                context,
+                sheetCtx,
                 theme,
                 themeManager,
                 ThemeMode.system,
-                Icons.brightness_auto,
+                Symbols.brightness_auto_rounded,
                 AppStrings.system,
                 AppStrings.followSystemSettings,
-                Colors.purple,
+                appColors.themeSystemAccent,
               ),
               const SizedBox(height: 16),
             ],
@@ -552,7 +659,7 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Widget _buildThemeOption(
-    BuildContext context,
+    BuildContext sheetCtx,
     ThemeData theme,
     ThemeManager themeManager,
     ThemeMode mode,
@@ -561,32 +668,39 @@ class _SettingsTabState extends State<SettingsTab> {
     String subtitle,
     Color color,
   ) {
+    final colorScheme = theme.colorScheme;
     final isSelected = themeManager.themeMode == mode;
     return ListTile(
       leading: Container(
-        padding: const EdgeInsets.all(8),
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
-          color: color.withOpacity(0.15),
-          borderRadius: BorderRadius.circular(10),
+          color: color.withAlpha(0x24),
+          borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: color),
+        child: Icon(icon, color: color, size: 20),
       ),
       title: Text(
         title,
         style: TextStyle(
-          fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
       subtitle: Text(subtitle),
       trailing: isSelected
-          ? Icon(Icons.check_circle, color: theme.colorScheme.primary)
+          ? Icon(
+              Symbols.check_circle_rounded,
+              fill: 1,
+              weight: 500,
+              color: colorScheme.primary,
+            )
           : Icon(
-              Icons.circle_outlined,
-              color: theme.colorScheme.onSurfaceVariant.withOpacity(0.3),
+              Symbols.radio_button_unchecked_rounded,
+              color: colorScheme.onSurfaceVariant.withOpacity(0.35),
             ),
       onTap: () {
         themeManager.setThemeMode(mode);
-        Navigator.pop(context);
+        Navigator.pop(sheetCtx);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -601,6 +715,7 @@ class _SettingsTabState extends State<SettingsTab> {
 
   void _showLanguageDialog(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final languageManager = Provider.of<LanguageManager>(
       context,
       listen: false,
@@ -609,9 +724,9 @@ class _SettingsTabState extends State<SettingsTab> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (sheetCtx) => Container(
         decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
+          color: colorScheme.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SafeArea(
@@ -621,17 +736,21 @@ class _SettingsTabState extends State<SettingsTab> {
               const SizedBox(height: 16),
               _dragHandle(theme),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
                 child: Text(
                   AppStrings.changeLanguage,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
-              const Divider(height: 1),
+              Divider(
+                height: 1,
+                color: colorScheme.outlineVariant.withOpacity(0.4),
+              ),
               _buildLanguageOption(
-                context,
+                sheetCtx,
                 theme,
                 languageManager,
                 'ar',
@@ -640,11 +759,11 @@ class _SettingsTabState extends State<SettingsTab> {
               ),
               Divider(
                 height: 1,
-                indent: 24,
-                color: theme.colorScheme.outlineVariant,
+                indent: 22,
+                color: colorScheme.outlineVariant.withOpacity(0.4),
               ),
               _buildLanguageOption(
-                context,
+                sheetCtx,
                 theme,
                 languageManager,
                 'en',
@@ -660,32 +779,38 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Widget _buildLanguageOption(
-    BuildContext context,
+    BuildContext sheetCtx,
     ThemeData theme,
     LanguageManager languageManager,
     String code,
     String title,
     String subtitle,
   ) {
+    final colorScheme = theme.colorScheme;
     final isSelected = languageManager.languageCode == code;
     return ListTile(
       title: Text(
         title,
         style: TextStyle(
-          fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
       subtitle: Text(subtitle),
       trailing: isSelected
-          ? Icon(Icons.check_circle, color: theme.colorScheme.primary)
+          ? Icon(
+              Symbols.check_circle_rounded,
+              fill: 1,
+              weight: 500,
+              color: colorScheme.primary,
+            )
           : Icon(
-              Icons.circle_outlined,
-              color: theme.colorScheme.onSurfaceVariant.withOpacity(0.3),
+              Symbols.radio_button_unchecked_rounded,
+              color: colorScheme.onSurfaceVariant.withOpacity(0.35),
             ),
       onTap: () async {
         await languageManager.setLanguage(code);
-        if (context.mounted) {
-          Navigator.pop(context);
+        if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -701,93 +826,99 @@ class _SettingsTabState extends State<SettingsTab> {
 
   void _showCategoriesManagement(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => Container(
-          height: MediaQuery.of(context).size.height * 0.85,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    _dragHandle(theme),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          AppStrings.manageCategories,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        FilledButton.icon(
-                          onPressed: () => _showAddEditCategory(
-                            context,
-                            null,
-                            onSuccess: () => setModalState(() {}),
-                          ),
-                          icon: const Icon(Icons.add, size: 20),
-                          label: Text(AppStrings.add),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final visible = _visibleCategories;
+          return Container(
+            height: MediaQuery.of(context).size.height * 0.85,
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
               ),
-              const Divider(height: 1),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Text(
-                      AppStrings.expenseCategories,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...widget.categories!
-                        .where((c) => c.isExpense && c.name != 'Transfer')
-                        .map(
-                          (c) => _buildCategoryTile(
-                            context,
-                            c,
-                            onUpdate: () => setModalState(() {}),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 18),
+                  child: Column(
+                    children: [
+                      _dragHandle(theme),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            AppStrings.manageCategories,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
-                    const SizedBox(height: 20),
-                    Text(
-                      AppStrings.incomeCategories,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...widget.categories!
-                        .where((c) => !c.isExpense && c.name != 'Transfer')
-                        .map(
-                          (c) => _buildCategoryTile(
-                            context,
-                            c,
-                            onUpdate: () => setModalState(() {}),
+                          FilledButton.icon(
+                            onPressed: () => _showAddEditCategory(
+                              context,
+                              null,
+                              onSuccess: () => setModalState(() {}),
+                            ),
+                            icon: const Icon(Symbols.add_rounded, size: 18),
+                            label: Text(AppStrings.add),
                           ),
-                        ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
+                Divider(
+                  height: 1,
+                  color: colorScheme.outlineVariant.withOpacity(0.4),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Text(
+                        AppStrings.expenseCategories,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...visible.where((c) => c.isExpense).map(
+                            (c) => _buildCategoryTile(
+                              context,
+                              c,
+                              onUpdate: () => setModalState(() {}),
+                            ),
+                          ),
+                      const SizedBox(height: 20),
+                      Text(
+                        AppStrings.incomeCategories,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...visible.where((c) => !c.isExpense).map(
+                            (c) => _buildCategoryTile(
+                              context,
+                              c,
+                              onUpdate: () => setModalState(() {}),
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -797,31 +928,31 @@ class _SettingsTabState extends State<SettingsTab> {
     Category category, {
     VoidCallback? onUpdate,
   }) {
-    final theme = Theme.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
-        borderRadius: BorderRadius.circular(16),
+        color: colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(18),
         child: ListTile(
           leading: Container(
-            width: 40,
-            height: 40,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              color: category.color.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(12),
+              color: category.color.withAlpha(0x24),
+              borderRadius: BorderRadius.circular(13),
             ),
-            child: Icon(category.icon, color: category.color, size: 20),
+            child: Icon(category.icon, color: category.color, size: 21),
           ),
           title: Text(
             category.name,
-            style: const TextStyle(fontWeight: FontWeight.w500),
+            style: AppTypography.cardTitle(colorScheme.onSurface),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 20),
+                icon: const Icon(Symbols.edit_rounded, size: 20),
                 onPressed: () => _showAddEditCategory(
                   context,
                   category,
@@ -831,8 +962,8 @@ class _SettingsTabState extends State<SettingsTab> {
               ),
               if (category.isDeletable)
                 IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  color: Colors.red,
+                  icon: const Icon(Symbols.delete_rounded, size: 20),
+                  color: colorScheme.error,
                   onPressed: () => _confirmDeleteCategory(
                     context,
                     category,
@@ -853,83 +984,66 @@ class _SettingsTabState extends State<SettingsTab> {
     VoidCallback? onSuccess,
   }) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
     final nameController = TextEditingController(text: category?.name ?? '');
     final isEditing = category != null;
     bool isExpense = category?.isExpense ?? true;
-    IconData selectedIcon = category?.icon ?? Icons.category;
-    Color selectedColor = category?.color ?? Colors.blue;
+    IconData selectedIcon = category?.icon ?? Symbols.category_rounded;
+    Color selectedColor = category?.color ?? AppTheme.categoryBlue;
 
     const availableIcons = [
-      Icons.restaurant,
-      Icons.local_cafe,
-      Icons.fastfood,
-      Icons.shopping_bag,
-      Icons.shopping_cart,
-      Icons.card_giftcard,
-      Icons.directions_car,
-      Icons.local_gas_station,
-      Icons.flight,
-      Icons.home,
-      Icons.bolt,
-      Icons.water_drop,
-      Icons.wifi,
-      Icons.phone_android,
-      Icons.movie,
-      Icons.sports_esports,
-      Icons.sports_soccer,
-      Icons.fitness_center,
-      Icons.medical_services,
-      Icons.medication,
-      Icons.school,
-      Icons.work,
-      Icons.account_balance,
-      Icons.savings,
-      Icons.trending_up,
-      Icons.pets,
-      Icons.child_care,
-      Icons.checkroom,
-      Icons.dry_cleaning,
-      Icons.build,
-      Icons.computer,
-      Icons.headphones,
-      Icons.book,
-      Icons.brush,
-    ];
-
-    const availableColors = [
-      Colors.red,
-      Colors.pink,
-      Colors.purple,
-      Colors.deepPurple,
-      Colors.indigo,
-      Colors.blue,
-      Colors.lightBlue,
-      Colors.cyan,
-      Colors.teal,
-      Colors.green,
-      Colors.lightGreen,
-      Colors.lime,
-      Colors.amber,
-      Colors.orange,
-      Colors.deepOrange,
-      Colors.brown,
+      Symbols.restaurant_rounded,
+      Symbols.local_cafe_rounded,
+      Symbols.fastfood_rounded,
+      Symbols.shopping_bag_rounded,
+      Symbols.shopping_cart_rounded,
+      Symbols.card_giftcard_rounded,
+      Symbols.directions_car_rounded,
+      Symbols.local_gas_station_rounded,
+      Symbols.flight_rounded,
+      Symbols.home_rounded,
+      Symbols.bolt_rounded,
+      Symbols.water_drop_rounded,
+      Symbols.wifi_rounded,
+      Symbols.phone_android_rounded,
+      Symbols.movie_rounded,
+      Symbols.sports_esports_rounded,
+      Symbols.sports_soccer_rounded,
+      Symbols.fitness_center_rounded,
+      Symbols.medical_services_rounded,
+      Symbols.medication_rounded,
+      Symbols.school_rounded,
+      Symbols.work_rounded,
+      Symbols.account_balance_rounded,
+      Symbols.savings_rounded,
+      Symbols.trending_up_rounded,
+      Symbols.pets_rounded,
+      Symbols.child_care_rounded,
+      Symbols.checkroom_rounded,
+      Symbols.dry_cleaning_rounded,
+      Symbols.build_rounded,
+      Symbols.computer_rounded,
+      Symbols.headphones_rounded,
+      Symbols.book_rounded,
+      Symbols.brush_rounded,
     ];
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
+      builder: (sheetCtx) => StatefulBuilder(
         builder: (context, setDialogState) => Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            color: colorScheme.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(context).viewInsets.bottom,
           ),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -937,27 +1051,35 @@ class _SettingsTabState extends State<SettingsTab> {
                 _dragHandle(theme),
                 Text(
                   isEditing ? AppStrings.editCategory : AppStrings.addCategory,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 20),
-                SegmentedButton<bool>(
-                  segments: [
-                    ButtonSegment(
-                      value: true,
-                      label: Text(AppStrings.expense),
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    ButtonSegment(
-                      value: false,
-                      label: Text(AppStrings.income),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                  ],
-                  selected: {isExpense},
-                  onSelectionChanged: (v) =>
-                      setDialogState(() => isExpense = v.first),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment(
+                        value: true,
+                        label: Text(AppStrings.expense),
+                        icon: const Icon(
+                          Symbols.do_not_disturb_on_rounded,
+                          size: 16,
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: false,
+                        label: Text(AppStrings.income),
+                        icon: const Icon(Symbols.add_circle_rounded, size: 16),
+                      ),
+                    ],
+                    selected: {isExpense},
+                    onSelectionChanged: (v) =>
+                        setDialogState(() => isExpense = v.first),
+                  ),
                 ),
                 const SizedBox(height: 18),
                 TextField(
@@ -965,26 +1087,25 @@ class _SettingsTabState extends State<SettingsTab> {
                   decoration: InputDecoration(
                     labelText: AppStrings.categoryName,
                     filled: true,
-                    fillColor: theme.colorScheme.secondaryContainer.withOpacity(
-                      0.5,
-                    ),
+                    fillColor: colorScheme.secondaryContainer,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide.none,
                     ),
-                    prefixIcon: const Icon(Icons.label_outline),
+                    prefixIcon: const Icon(Symbols.label_rounded, size: 20),
                   ),
                 ),
                 const SizedBox(height: 18),
                 Text(
                   AppStrings.icon,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 10),
                 Material(
-                  color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+                  color: colorScheme.secondaryContainer,
                   borderRadius: BorderRadius.circular(16),
                   child: SizedBox(
                     height: 180,
@@ -992,10 +1113,10 @@ class _SettingsTabState extends State<SettingsTab> {
                       padding: const EdgeInsets.all(10),
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 6,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                          ),
+                        crossAxisCount: 6,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                      ),
                       itemCount: availableIcons.length,
                       itemBuilder: (context, index) {
                         final icon = availableIcons[index];
@@ -1007,7 +1128,7 @@ class _SettingsTabState extends State<SettingsTab> {
                           child: Container(
                             decoration: BoxDecoration(
                               color: isSelected
-                                  ? selectedColor.withOpacity(0.15)
+                                  ? selectedColor.withAlpha(0x24)
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
                             ),
@@ -1015,7 +1136,7 @@ class _SettingsTabState extends State<SettingsTab> {
                               icon,
                               color: isSelected
                                   ? selectedColor
-                                  : theme.colorScheme.onSurfaceVariant,
+                                  : colorScheme.onSurfaceVariant,
                               size: 22,
                             ),
                           ),
@@ -1027,15 +1148,16 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 18),
                 Text(
                   AppStrings.color,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 10,
                   runSpacing: 10,
-                  children: availableColors.map((color) {
+                  children: AppTheme.categoryPalette.map((color) {
                     final isSelected = color == selectedColor;
                     return InkWell(
                       onTap: () => setDialogState(() => selectedColor = color),
@@ -1048,15 +1170,15 @@ class _SettingsTabState extends State<SettingsTab> {
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: isSelected
-                                ? theme.colorScheme.onSurface
+                                ? colorScheme.onSurface
                                 : Colors.transparent,
                             width: 3,
                           ),
                         ),
                         child: isSelected
-                            ? const Icon(
-                                Icons.check,
-                                color: Colors.white,
+                            ? Icon(
+                                Symbols.check_rounded,
+                                color: appColors.onColorSwatch,
                                 size: 20,
                               )
                             : null,
@@ -1069,11 +1191,12 @@ class _SettingsTabState extends State<SettingsTab> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () => Navigator.pop(sheetCtx),
                         style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(color: colorScheme.outline),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: Text(AppStrings.cancel),
@@ -1085,20 +1208,19 @@ class _SettingsTabState extends State<SettingsTab> {
                       child: FilledButton(
                         onPressed: () {
                           if (nameController.text.trim().isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            ScaffoldMessenger.of(this.context).showSnackBar(
                               SnackBar(
                                 content: Text(
                                   AppStrings.pleaseEnterCategoryName,
                                 ),
-                                backgroundColor: Colors.red,
                               ),
                             );
                             return;
                           }
                           final newCategory = Category(
-                            id:
-                                category?.id ??
-                                DateTime.now().millisecondsSinceEpoch
+                            id: category?.id ??
+                                DateTime.now()
+                                    .millisecondsSinceEpoch
                                     .toString(),
                             name: nameController.text.trim(),
                             icon: selectedIcon,
@@ -1110,24 +1232,23 @@ class _SettingsTabState extends State<SettingsTab> {
                           } else {
                             widget.onAddCategory?.call(newCategory);
                           }
-                          Navigator.pop(context);
+                          Navigator.pop(sheetCtx);
                           onSuccess?.call();
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          ScaffoldMessenger.of(this.context).showSnackBar(
                             SnackBar(
                               content: Text(
                                 isEditing
                                     ? AppStrings.categoryUpdatedSuccess
                                     : AppStrings.categoryAddedSuccess,
                               ),
-                              backgroundColor: Colors.green,
                               duration: const Duration(seconds: 2),
                             ),
                           );
                         },
                         style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: Text(
@@ -1150,32 +1271,41 @@ class _SettingsTabState extends State<SettingsTab> {
     Category category, {
     VoidCallback? onSuccess,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final appColors = AppColors.of(context);
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.warning_rounded, color: Colors.orange, size: 48),
+      builder: (dialogCtx) => AlertDialog(
+        icon: Icon(
+          Symbols.warning_rounded,
+          color: appColors.warningAccent,
+          size: 44,
+        ),
         title: Text(AppStrings.deleteCategory),
         content: Text(
           AppStrings.format(AppStrings.deleteCategoryConfirm, [category.name]),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogCtx),
             child: Text(AppStrings.cancel),
           ),
           FilledButton(
             onPressed: () {
               widget.onDeleteCategory?.call(category.id);
-              Navigator.pop(context);
+              Navigator.pop(dialogCtx);
               onSuccess?.call();
-              ScaffoldMessenger.of(context).showSnackBar(
+              ScaffoldMessenger.of(this.context).showSnackBar(
                 SnackBar(
                   content: Text(AppStrings.categoryDeleted),
                   duration: const Duration(seconds: 2),
                 ),
               );
             },
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+            ),
             child: Text(AppStrings.delete),
           ),
         ],
@@ -1186,11 +1316,11 @@ class _SettingsTabState extends State<SettingsTab> {
   Widget _dragHandle(ThemeData theme) {
     return Center(
       child: Container(
-        width: 32,
+        width: 34,
         height: 4,
-        margin: const EdgeInsets.only(bottom: 20),
+        margin: const EdgeInsets.only(bottom: 18),
         decoration: BoxDecoration(
-          color: theme.colorScheme.onSurfaceVariant.withOpacity(0.4),
+          color: theme.colorScheme.onSurfaceVariant.withOpacity(0.35),
           borderRadius: BorderRadius.circular(2),
         ),
       ),
@@ -1204,7 +1334,8 @@ class _SettingsTabState extends State<SettingsTab> {
     }
 
     final theme = Theme.of(context);
-    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
     bool isWorking = false;
 
     showModalBottomSheet(
@@ -1213,12 +1344,12 @@ class _SettingsTabState extends State<SettingsTab> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (context, setModalState) => Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            color: colorScheme.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: SafeArea(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1230,12 +1361,12 @@ class _SettingsTabState extends State<SettingsTab> {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: Colors.green.withOpacity(0.12),
+                          color: appColors.exportAccent.withAlpha(0x24),
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        child: const Icon(
-                          Icons.backup_outlined,
-                          color: Colors.green,
+                        child: Icon(
+                          Symbols.backup_rounded,
+                          color: appColors.exportAccent,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -1246,13 +1377,14 @@ class _SettingsTabState extends State<SettingsTab> {
                             Text(
                               AppStrings.exportData,
                               style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.bold,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                             Text(
                               AppStrings.saveDataBackup,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -1260,7 +1392,7 @@ class _SettingsTabState extends State<SettingsTab> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 22),
                   if (isWorking)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 16),
@@ -1270,15 +1402,19 @@ class _SettingsTabState extends State<SettingsTab> {
                     Row(
                       children: [
                         Expanded(
-                          child: FilledButton.icon(
+                          child: OutlinedButton.icon(
                             onPressed: () async {
                               setModalState(() => isWorking = true);
-                              await _exportToDevice(sheetCtx, isAr);
+                              await _exportToDevice(sheetCtx);
                             },
-                            icon: const Icon(Icons.save_alt_rounded),
-                            label: Text(isAr ? 'حفظ على الجهاز' : 'Save File'),
-                            style: FilledButton.styleFrom(
+                            icon: const Icon(
+                              Symbols.download_rounded,
+                              size: 18,
+                            ),
+                            label: Text(AppStrings.saveToDevice),
+                            style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
+                              side: BorderSide(color: colorScheme.outline),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -1287,14 +1423,14 @@ class _SettingsTabState extends State<SettingsTab> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: OutlinedButton.icon(
+                          child: FilledButton.icon(
                             onPressed: () async {
                               setModalState(() => isWorking = true);
                               await _shareBackupFile(sheetCtx);
                             },
-                            icon: const Icon(Icons.share_rounded),
-                            label: Text(isAr ? 'مشاركة' : 'Share'),
-                            style: OutlinedButton.styleFrom(
+                            icon: const Icon(Symbols.share_rounded, size: 18),
+                            label: Text(AppStrings.share),
+                            style: FilledButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
@@ -1313,7 +1449,7 @@ class _SettingsTabState extends State<SettingsTab> {
     );
   }
 
-  Future<void> _exportToDevice(BuildContext sheetCtx, bool isAr) async {
+  Future<void> _exportToDevice(BuildContext sheetCtx) async {
     try {
       final jsonData = await widget.onExportData!();
       final bytes = Uint8List.fromList(utf8.encode(jsonData));
@@ -1324,7 +1460,7 @@ class _SettingsTabState extends State<SettingsTab> {
       final fileName = 'nabih_wallet_backup_$timestamp.json';
 
       final outputPath = await FilePicker.platform.saveFile(
-        dialogTitle: isAr ? 'حفظ النسخة الاحتياطية' : 'Save Backup File',
+        dialogTitle: AppStrings.exportData,
         fileName: fileName,
         type: FileType.custom,
         allowedExtensions: ['json'],
@@ -1339,12 +1475,14 @@ class _SettingsTabState extends State<SettingsTab> {
           if (!await file.exists() || await file.length() == 0) {
             await file.writeAsBytes(bytes, flush: true);
           }
+          if (!await file.exists() || await file.length() == 0) {
+            throw Exception('Backup file could not be verified on disk');
+          }
         }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(AppStrings.dataExportedSuccess),
-              backgroundColor: Colors.green,
               duration: const Duration(seconds: 2),
             ),
           );
@@ -1400,6 +1538,7 @@ class _SettingsTabState extends State<SettingsTab> {
 
   Future<void> _handleImport(BuildContext context) async {
     bool dialogOpen = false;
+    final appColors = AppColors.of(context);
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -1419,21 +1558,21 @@ class _SettingsTabState extends State<SettingsTab> {
       if (context.mounted) {
         final confirmed = await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            icon: const Icon(
-              Icons.warning_rounded,
-              color: Colors.orange,
-              size: 48,
+          builder: (dialogCtx) => AlertDialog(
+            icon: Icon(
+              Symbols.warning_rounded,
+              color: appColors.warningAccent,
+              size: 44,
             ),
             title: Text(AppStrings.importDataQuestion),
             content: Text(AppStrings.importWarning),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () => Navigator.pop(dialogCtx, false),
                 child: Text(AppStrings.cancel),
               ),
               FilledButton(
-                onPressed: () => Navigator.pop(context, true),
+                onPressed: () => Navigator.pop(dialogCtx, true),
                 child: Text(AppStrings.import),
               ),
             ],
@@ -1444,8 +1583,7 @@ class _SettingsTabState extends State<SettingsTab> {
           showDialog(
             context: context,
             barrierDismissible: false,
-            builder: (context) =>
-                const Center(child: CircularProgressIndicator()),
+            builder: (_) => const Center(child: CircularProgressIndicator()),
           );
           if (widget.onImportData != null) {
             await widget.onImportData!(jsonString);
@@ -1479,7 +1617,6 @@ class _SettingsTabState extends State<SettingsTab> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: Colors.red,
         duration: const Duration(seconds: 3),
       ),
     );
