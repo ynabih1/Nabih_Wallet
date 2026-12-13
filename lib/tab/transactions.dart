@@ -33,28 +33,8 @@ class TransactionsTab extends StatefulWidget {
 }
 
 class TransactionsTabState extends State<TransactionsTab> {
-  String _selectedPeriod = 'week';
+  String _selectedPeriod = 'month';
   bool _showAllCategories = false;
-
-  static const _arabicWeekdays = [
-    'إثنين',
-    'ثلاثاء',
-    'أربعاء',
-    'خميس',
-    'جمعة',
-    'سبت',
-    'أحد',
-  ];
-
-  static const _englishWeekdays = [
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
-    'Sun',
-  ];
 
   Category _getCategoryById(String categoryId) {
     return widget.categories.firstWhere(
@@ -82,15 +62,6 @@ class TransactionsTabState extends State<TransactionsTab> {
 
   List<Transaction> _getFilteredTransactions(DateTime now) {
     final visible = _visibleTransactions;
-    if (_selectedPeriod == 'week') {
-      final todayStart = DateTime(now.year, now.month, now.day);
-      final weekStart = todayStart.subtract(const Duration(days: 6));
-      return visible.where((t) {
-        final d = DateTime(t.date.year, t.date.month, t.date.day);
-        return !d.isBefore(weekStart) && !d.isAfter(todayStart);
-      }).toList()
-        ..sort((a, b) => b.date.compareTo(a.date));
-    }
     if (_selectedPeriod == 'month') {
       return visible
           .where((t) => t.date.year == now.year && t.date.month == now.month)
@@ -112,13 +83,6 @@ class TransactionsTabState extends State<TransactionsTab> {
       widget.currencySymbol,
       forceSign: forceSign,
     );
-  }
-
-  String _weekdayShort(BuildContext context, int weekday) {
-    final idx = (weekday - 1).clamp(0, 6);
-    return AppStrings.isArabic(context)
-        ? _arabicWeekdays[idx]
-        : _englishWeekdays[idx];
   }
 
   IconData _chevronIcon(BuildContext context) {
@@ -475,42 +439,8 @@ class TransactionsTabState extends State<TransactionsTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       children: [
-        // 1. Period SegmentedButton (height 40)
-        SizedBox(
-          height: 40,
-          width: double.infinity,
-          child: SegmentedButton<String>(
-            showSelectedIcon: false,
-            style: ButtonStyle(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
-              padding: WidgetStateProperty.all(
-                const EdgeInsets.symmetric(horizontal: 8),
-              ),
-            ),
-            segments: [
-              ButtonSegment(
-                value: 'week',
-                label: Text(AppStrings.week),
-              ),
-              ButtonSegment(
-                value: 'month',
-                label: Text(AppStrings.month),
-              ),
-              ButtonSegment(
-                value: 'all',
-                label: Text(AppStrings.allTime),
-              ),
-            ],
-            selected: {_selectedPeriod},
-            onSelectionChanged: (v) {
-              setState(() {
-                _selectedPeriod = v.first;
-                _showAllCategories = false;
-              });
-            },
-          ),
-        ),
+        // 1. Period Toggle (Month / All) — custom 42dp container with edge-to-edge fill
+        _buildPeriodToggle(context, theme),
         const SizedBox(height: 14),
 
         if (filtered.isEmpty)
@@ -525,16 +455,10 @@ class TransactionsTabState extends State<TransactionsTab> {
             remaining: remaining,
           ),
 
-          // 3. Weekly Spending Trend Card (single neutral bars, week mode only)
-          if (_selectedPeriod == 'week') ...[
-            const SizedBox(height: 14),
-            _buildWeeklySpendingTrendCard(context, theme, filtered, now),
-          ],
-
-          // 4. Flat Top Categories Section (top 4 + inline View All toggle)
+          // 3. Top Categories Section inside rounded secondaryContainer card with dividers
           if (sortedCategories.isNotEmpty) ...[
             const SizedBox(height: 22),
-            _buildFlatTopCategories(
+            _buildTopCategoriesSection(
               context,
               theme,
               sortedCategories: sortedCategories,
@@ -542,7 +466,7 @@ class TransactionsTabState extends State<TransactionsTab> {
             ),
           ],
 
-          // 5. Transactions Header
+          // 4. Transactions Header
           const SizedBox(height: 22),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -566,7 +490,7 @@ class TransactionsTabState extends State<TransactionsTab> {
           ),
           const SizedBox(height: 6),
 
-          // 6. Day-Grouped Transactions Containers
+          // 5. Day-Grouped Transactions Containers
           ...dayGroups.map(
             (group) => _buildDayGroup(context, theme, group, now),
           ),
@@ -574,6 +498,75 @@ class TransactionsTabState extends State<TransactionsTab> {
 
         SizedBox(height: bottomClearance),
       ],
+    );
+  }
+
+  Widget _buildPeriodToggle(BuildContext context, ThemeData theme) {
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
+
+    Widget buildOption({
+      required String value,
+      required String label,
+    }) {
+      final isSelected = _selectedPeriod == value;
+      return Expanded(
+        child: Material(
+          color: isSelected
+              ? appColors.secondaryContainerSolid
+              : Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              if (_selectedPeriod != value) {
+                setState(() {
+                  _selectedPeriod = value;
+                  _showAllCategories = false;
+                });
+              }
+            },
+            child: SizedBox.expand(
+              child: Center(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTypography.textFamily,
+                    fontSize: 13.5,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                    color: isSelected
+                        ? colorScheme.onSecondaryContainer
+                        : colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: 42,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colorScheme.outline, width: 1),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          buildOption(value: 'month', label: AppStrings.month),
+          Container(
+            width: 1,
+            color: colorScheme.outline,
+          ),
+          buildOption(value: 'all', label: AppStrings.allTime),
+        ],
+      ),
     );
   }
 
@@ -662,132 +655,7 @@ class TransactionsTabState extends State<TransactionsTab> {
     );
   }
 
-  Widget _buildWeeklySpendingTrendCard(
-    BuildContext context,
-    ThemeData theme,
-    List<Transaction> periodTransactions,
-    DateTime now,
-  ) {
-    final colorScheme = theme.colorScheme;
-    final todayStart = DateTime(now.year, now.month, now.day);
-
-    final bars = <_DayBarData>[];
-    double maxExpense = 0;
-
-    for (int i = 6; i >= 0; i--) {
-      final day = todayStart.subtract(Duration(days: i));
-      double exp = 0;
-      for (final tx in periodTransactions) {
-        if (!tx.isIncome &&
-            tx.date.year == day.year &&
-            tx.date.month == day.month &&
-            tx.date.day == day.day) {
-          exp += tx.amount;
-        }
-      }
-      if (exp > maxExpense) maxExpense = exp;
-      bars.add(
-        _DayBarData(
-          label: _weekdayShort(context, day.weekday),
-          expense: exp,
-        ),
-      );
-    }
-
-    const double maxBarHeight = 96;
-
-    return Material(
-      color: colorScheme.secondaryContainer,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppStrings.weeklySpendingTrend,
-              style: TextStyle(
-                fontFamily: AppTypography.textFamily,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              height: 148,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: bars.map((bar) {
-                  final hasSpending = bar.expense > 0;
-                  final barHeight = hasSpending && maxExpense > 0
-                      ? (bar.expense / maxExpense * maxBarHeight)
-                          .clamp(14.0, maxBarHeight)
-                      : 8.0;
-                  final amountLabel = NumberFormat('#,##0', 'en_US')
-                      .format(bar.expense.round());
-
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          SizedBox(
-                            height: 16,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                amountLabel,
-                                style: AppTypography.numeric(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: hasSpending
-                                      ? colorScheme.onSurface
-                                      : colorScheme.onSurfaceVariant
-                                          .withOpacity(0.55),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            width: 22,
-                            height: barHeight,
-                            decoration: BoxDecoration(
-                              color: hasSpending
-                                  ? colorScheme.primary.withOpacity(0.85)
-                                  : colorScheme.outlineVariant
-                                      .withOpacity(0.45),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            bar.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppTypography.textFamily,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFlatTopCategories(
+  Widget _buildTopCategoriesSection(
     BuildContext context,
     ThemeData theme, {
     required List<MapEntry<String, double>> sortedCategories,
@@ -803,7 +671,7 @@ class TransactionsTabState extends State<TransactionsTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -822,6 +690,8 @@ class TransactionsTabState extends State<TransactionsTab> {
                       horizontal: 6,
                       vertical: 4,
                     ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: Text(
                     _showAllCategories
@@ -831,7 +701,7 @@ class TransactionsTabState extends State<TransactionsTab> {
                           ]),
                     style: AppTypography.numeric(
                       fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: colorScheme.primary,
                     ),
                   ),
@@ -839,79 +709,102 @@ class TransactionsTabState extends State<TransactionsTab> {
             ],
           ),
         ),
-        ...visibleList.asMap().entries.map((entry) {
-          final isLast = entry.key == visibleList.length - 1;
-          final cat = _getCategoryById(entry.value.key);
-          final amount = entry.value.value;
-          final pct = totalSpent > 0 ? (amount / totalSpent) * 100.0 : 0.0;
+        Material(
+          color: colorScheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: visibleList.asMap().entries.map((entry) {
+              final isLast = entry.key == visibleList.length - 1;
+              final cat = _getCategoryById(entry.value.key);
+              final amount = entry.value.value;
+              final pct = totalSpent > 0 ? (amount / totalSpent) * 100.0 : 0.0;
 
-          return Padding(
-            padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: cat.color.withAlpha(0x24),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(cat.icon, color: cat.color, size: 18),
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            cat.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppTypography.textFamily,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: colorScheme.onSurface,
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: cat.color.withAlpha(0x24),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(cat.icon, color: cat.color, size: 18),
                             ),
-                          ),
-                          Text(
-                            '${pct.toStringAsFixed(1)}%',
-                            style: AppTypography.numeric(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: colorScheme.onSurfaceVariant,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    cat.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTypography.textFamily,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${pct.toStringAsFixed(1)}%',
+                                    style: AppTypography.numeric(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _formatCurrency(context, amount),
+                              style: AppTypography.numeric(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: (pct / 100.0).clamp(0.0, 1.0),
+                            minHeight: 4,
+                            backgroundColor:
+                                colorScheme.surfaceContainerHighest,
+                            color: cat.color,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _formatCurrency(context, amount),
-                      style: AppTypography.numeric(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: (pct / 100.0).clamp(0.0, 1.0),
-                    minHeight: 4,
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    color: cat.color,
                   ),
-                ),
-              ],
-            ),
-          );
-        }),
+                  if (!isLast)
+                    Divider(
+                      height: 1,
+                      thickness: 0.8,
+                      indent: 64,
+                      endIndent: 16,
+                      color: colorScheme.outlineVariant.withOpacity(0.4),
+                    ),
+                ],
+              );
+            }).toList(),
+          ),
+        ),
       ],
     );
   }
@@ -1635,16 +1528,6 @@ class TransactionsTabState extends State<TransactionsTab> {
       ),
     );
   }
-}
-
-class _DayBarData {
-  final String label;
-  final double expense;
-
-  const _DayBarData({
-    required this.label,
-    required this.expense,
-  });
 }
 
 class _DayTransactionsGroup {
