@@ -528,25 +528,13 @@ class TransactionsTabState extends State<TransactionsTab> {
             remaining: remaining,
           ),
 
-          // 3. Weekly Trend Chart (only in week mode)
+          // 3. Weekly Spending Trend Card (single neutral bar per day, week mode only)
           if (_selectedPeriod == 'week') ...[
-            const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 4, bottom: 10),
-              child: Text(
-                AppStrings.weeklyTrend,
-                style: TextStyle(
-                  fontFamily: AppTypography.textFamily,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-            ),
+            const SizedBox(height: 16),
             _buildWeeklyTrendCard(context, theme, filtered, now),
           ],
 
-          // 4. Flat Top Categories Section (top 4 + View All toggle)
+          // 4. Flat Top Categories Section (top 4 + inline View All button)
           if (sortedCategories.isNotEmpty) ...[
             const SizedBox(height: 22),
             _buildFlatTopCategories(
@@ -601,9 +589,6 @@ class TransactionsTabState extends State<TransactionsTab> {
   }) {
     final colorScheme = theme.colorScheme;
     final appColors = AppColors.of(context);
-    final remainingColor = remaining < 0
-        ? appColors.expense
-        : (remaining > 0 ? appColors.income : colorScheme.onSurface);
 
     Widget columnItem(String label, String value, Color valueColor) {
       return Expanded(
@@ -671,7 +656,7 @@ class TransactionsTabState extends State<TransactionsTab> {
               columnItem(
                 AppStrings.remaining,
                 _formatCurrency(context, remaining),
-                remainingColor,
+                colorScheme.onSurface,
               ),
             ],
           ),
@@ -687,39 +672,33 @@ class TransactionsTabState extends State<TransactionsTab> {
     DateTime now,
   ) {
     final colorScheme = theme.colorScheme;
-    final appColors = AppColors.of(context);
     final todayStart = DateTime(now.year, now.month, now.day);
+    final numberFmt = NumberFormat('#,##0', 'en_US');
 
     final bars = <_DayBarData>[];
     double maxVal = 0;
 
     for (int i = 6; i >= 0; i--) {
       final day = todayStart.subtract(Duration(days: i));
-      double inc = 0;
       double exp = 0;
       for (final tx in periodTransactions) {
-        if (tx.date.year == day.year &&
+        if (!tx.isIncome &&
+            tx.date.year == day.year &&
             tx.date.month == day.month &&
             tx.date.day == day.day) {
-          if (tx.isIncome) {
-            inc += tx.amount;
-          } else {
-            exp += tx.amount;
-          }
+          exp += tx.amount;
         }
       }
-      if (inc > maxVal) maxVal = inc;
       if (exp > maxVal) maxVal = exp;
       bars.add(
         _DayBarData(
           label: _weekdayShort(context, day.weekday),
-          income: inc,
           expense: exp,
         ),
       );
     }
 
-    const double maxBarHeight = 112;
+    const double maxBarHeight = 82;
 
     return Material(
       color: colorScheme.secondaryContainer,
@@ -727,20 +706,31 @@ class TransactionsTabState extends State<TransactionsTab> {
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              AppStrings.weeklySpendingTrend,
+              style: TextStyle(
+                fontFamily: AppTypography.textFamily,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 18),
             SizedBox(
-              height: 142,
+              height: 130,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: bars.map((bar) {
-                  final incH = maxVal > 0
-                      ? (bar.income / maxVal * maxBarHeight)
-                          .clamp(4.0, maxBarHeight)
-                      : 4.0;
-                  final expH = maxVal > 0
+                  final hasValue = bar.expense > 0;
+                  final barHeight = hasValue && maxVal > 0
                       ? (bar.expense / maxVal * maxBarHeight)
-                          .clamp(4.0, maxBarHeight)
-                      : 4.0;
+                          .clamp(14.0, maxBarHeight)
+                      : 8.0;
+                  final barColor = hasValue
+                      ? colorScheme.primary.withOpacity(0.82)
+                      : colorScheme.outline.withOpacity(0.25);
 
                   return Expanded(
                     child: Padding(
@@ -748,32 +738,28 @@ class TransactionsTabState extends State<TransactionsTab> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          SizedBox(
-                            height: maxBarHeight,
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Expanded(
-                                  child: Container(
-                                    height: incH,
-                                    decoration: BoxDecoration(
-                                      color: appColors.income.withOpacity(0.75),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Expanded(
-                                  child: Container(
-                                    height: expH,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          appColors.expense.withOpacity(0.75),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              numberFmt.format(bar.expense.round()),
+                              maxLines: 1,
+                              style: AppTypography.numeric(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: hasValue
+                                    ? colorScheme.onSurfaceVariant
+                                    : colorScheme.onSurfaceVariant
+                                        .withOpacity(0.45),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            width: 24,
+                            height: barHeight,
+                            decoration: BoxDecoration(
+                              color: barColor,
+                              borderRadius: BorderRadius.circular(8),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -783,8 +769,8 @@ class TransactionsTabState extends State<TransactionsTab> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: AppTypography.textFamily,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -795,56 +781,9 @@ class TransactionsTabState extends State<TransactionsTab> {
                 }).toList(),
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _legendItem(
-                  color: appColors.income.withOpacity(0.75),
-                  label: AppStrings.income,
-                  textColor: colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 20),
-                _legendItem(
-                  color: appColors.expense.withOpacity(0.75),
-                  label: AppStrings.expenses,
-                  textColor: colorScheme.onSurfaceVariant,
-                ),
-              ],
-            ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _legendItem({
-    required Color color,
-    required String label,
-    required Color textColor,
-  }) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(
-            fontFamily: AppTypography.textFamily,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: textColor,
-          ),
-        ),
-      ],
     );
   }
 
@@ -864,15 +803,42 @@ class TransactionsTabState extends State<TransactionsTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsetsDirectional.only(start: 4, bottom: 12),
-          child: Text(
-            AppStrings.topCategories,
-            style: TextStyle(
-              fontFamily: AppTypography.textFamily,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: colorScheme.onSurface,
-            ),
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                AppStrings.topCategories,
+                style: AppTypography.sectionTitle(colorScheme.onSurface),
+              ),
+              if (hasMore)
+                TextButton(
+                  onPressed: () {
+                    setState(() => _showAllCategories = !_showAllCategories);
+                  },
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    _showAllCategories
+                        ? AppStrings.showLess
+                        : AppStrings.format(AppStrings.viewAllCount, [
+                            sortedCategories.length.toString(),
+                          ]),
+                    style: AppTypography.numeric(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
         ...visibleList.asMap().entries.map((entry) {
@@ -948,34 +914,6 @@ class TransactionsTabState extends State<TransactionsTab> {
             ),
           );
         }),
-        if (hasMore) ...[
-          const SizedBox(height: 6),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              onPressed: () {
-                setState(() => _showAllCategories = !_showAllCategories);
-              },
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-              ),
-              child: Text(
-                _showAllCategories
-                    ? AppStrings.showLess
-                    : AppStrings.format(AppStrings.viewAllCount, [
-                        sortedCategories.length.toString(),
-                      ]),
-                style: TextStyle(
-                  fontFamily: AppTypography.textFamily,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.primary,
-                ),
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -1703,12 +1641,10 @@ class TransactionsTabState extends State<TransactionsTab> {
 
 class _DayBarData {
   final String label;
-  final double income;
   final double expense;
 
   const _DayBarData({
     required this.label,
-    required this.income,
     required this.expense,
   });
 }
