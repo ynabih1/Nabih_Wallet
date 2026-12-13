@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:wallet/constants/app_strings.dart';
 import 'package:wallet/model.dart';
@@ -51,7 +51,8 @@ class OverviewTab extends StatelessWidget {
 
   bool _isTransferTransaction(Transaction transaction) {
     if (transaction.isLegacyTransfer) return true;
-    final cat = categories.where((c) => c.id == transaction.categoryId).firstOrNull;
+    final cat =
+        categories.where((c) => c.id == transaction.categoryId).firstOrNull;
     return cat != null && cat.name.trim().toLowerCase() == 'transfer';
   }
 
@@ -77,18 +78,6 @@ class OverviewTab extends StatelessWidget {
 
   double get _currentBalance => _monthIncome - _monthSpent;
 
-  double get _balanceAtStartOfDay {
-    final now = _now;
-    final today = DateTime(now.year, now.month, now.day);
-    double balance = 0;
-    for (final t in _currentMonthTransactions) {
-      final tDate = DateTime(t.date.year, t.date.month, t.date.day);
-      if (!tDate.isBefore(today)) continue;
-      balance += t.isIncome ? t.amount : -t.amount;
-    }
-    return balance;
-  }
-
   double get _todaySpent {
     final today = _now;
     return _currentMonthTransactions
@@ -96,12 +85,9 @@ class OverviewTab extends StatelessWidget {
         .fold(0.0, (sum, t) => sum + t.amount);
   }
 
-  double get _todayIncome {
-    final today = _now;
-    return _currentMonthTransactions
-        .where((t) => t.isIncome && t.date.day == today.day)
-        .fold(0.0, (sum, t) => sum + t.amount);
-  }
+  double get _spentBeforeToday => _monthSpent - _todaySpent;
+
+  double get _availableBeforeTodaySpending => _monthIncome - _spentBeforeToday;
 
   bool get _isPastFinalDate {
     final now = _now;
@@ -119,59 +105,57 @@ class OverviewTab extends StatelessWidget {
   }
 
   double get _baseDailyAllowance {
-    if (_isPastFinalDate || _daysLeft <= 0 || _balanceAtStartOfDay <= 0) {
+    if (_isPastFinalDate ||
+        _daysLeft <= 0 ||
+        _availableBeforeTodaySpending <= 0) {
       return 0;
     }
-    return _balanceAtStartOfDay / _daysLeft;
+    return _availableBeforeTodaySpending / _daysLeft;
   }
 
   double get _totalSurplusBeforeToday {
-    if (_currentMonthTransactions.isEmpty || _balanceAtStartOfDay <= 0) {
+    if (_currentMonthTransactions.isEmpty ||
+        _availableBeforeTodaySpending <= 0) {
       return 0;
     }
     final now = _now;
     final today = DateTime(now.year, now.month, now.day);
+    final finalDay = DateTime(finalDate.year, finalDate.month, finalDate.day);
 
-    final beforeToday = _currentMonthTransactions.where((t) {
+    final expensesBeforeToday = _currentMonthTransactions.where((t) {
       final tDate = DateTime(t.date.year, t.date.month, t.date.day);
-      return tDate.isBefore(today);
+      return !t.isIncome && tDate.isBefore(today);
     });
-    if (beforeToday.isEmpty) return 0;
+    if (expensesBeforeToday.isEmpty) return 0;
 
-    final earliest = beforeToday
+    final earliest = expensesBeforeToday
         .reduce((a, b) => a.date.isBefore(b.date) ? a : b)
         .date;
     DateTime checkDate = DateTime(earliest.year, earliest.month, earliest.day);
     double totalSurplus = 0;
 
     while (checkDate.isBefore(today)) {
-      final dayTxs = _currentMonthTransactions.where((t) {
-        final d = DateTime(t.date.year, t.date.month, t.date.day);
-        return d.isAtSameMomentAs(checkDate);
-      });
-
-      final daySpent = dayTxs
-          .where((t) => !t.isIncome)
-          .fold(0.0, (s, t) => s + t.amount);
-      final dayIncome = dayTxs
-          .where((t) => t.isIncome)
+      final daySpent = _currentMonthTransactions
+          .where((t) {
+            final d = DateTime(t.date.year, t.date.month, t.date.day);
+            return !t.isIncome && d.isAtSameMomentAs(checkDate);
+          })
           .fold(0.0, (s, t) => s + t.amount);
 
-      final finalDay = DateTime(finalDate.year, finalDate.month, finalDate.day);
+      final spentBeforeDay = _currentMonthTransactions
+          .where((t) {
+            final d = DateTime(t.date.year, t.date.month, t.date.day);
+            return !t.isIncome && d.isBefore(checkDate);
+          })
+          .fold(0.0, (s, t) => s + t.amount);
+
+      final balStart = _monthIncome - spentBeforeDay;
       final daysLeftThen =
           (finalDay.difference(checkDate).inDays + 1).clamp(1, 999999);
-
-      double balStart = 0;
-      for (final t in _currentMonthTransactions) {
-        final d = DateTime(t.date.year, t.date.month, t.date.day);
-        if (d.isBefore(checkDate)) {
-          balStart += t.isIncome ? t.amount : -t.amount;
-        }
-      }
-
       final dayAllowance =
           (balStart > 0 && daysLeftThen > 0) ? balStart / daysLeftThen : 0.0;
-      totalSurplus += dayAllowance + dayIncome - daySpent;
+
+      totalSurplus += dayAllowance - daySpent;
       if (totalSurplus < 0) totalSurplus = 0;
       checkDate = checkDate.add(const Duration(days: 1));
     }
@@ -181,21 +165,17 @@ class OverviewTab extends StatelessWidget {
   double get _rolloverAmount {
     if (_isPastFinalDate || _baseDailyAllowance <= 0) return 0;
     final total = _totalSurplusBeforeToday;
-    return total <= 0 ? 0 : total.clamp(0, _baseDailyAllowance).toDouble();
+    if (total <= 0) return 0;
+    final maxPossible = (_availableBeforeTodaySpending - _baseDailyAllowance)
+        .clamp(0.0, _baseDailyAllowance);
+    return total.clamp(0.0, maxPossible).toDouble();
   }
 
-  double get _distributedExcess {
-    if (_daysLeft <= 1 || _isPastFinalDate || _baseDailyAllowance <= 0) {
-      return 0;
-    }
-    final excess = _totalSurplusBeforeToday - _baseDailyAllowance;
-    return excess > 0 ? excess / (_daysLeft - 1) : 0;
+  double get _todayBudgetRemaining {
+    final base = _baseDailyAllowance.roundToDouble();
+    final rollover = _rolloverAmount.roundToDouble();
+    return base + rollover - _todaySpent;
   }
-
-  double get _effectiveRollover => _rolloverAmount + _distributedExcess;
-
-  double get _dailyAllowanceWithRollover =>
-      _baseDailyAllowance + _effectiveRollover;
 
   String _formatCurrency(
     BuildContext context,
@@ -209,6 +189,12 @@ class OverviewTab extends StatelessWidget {
       currencySymbol,
       forceSign: forceSign,
     );
+  }
+
+  IconData _chevronIcon(BuildContext context) {
+    return Directionality.of(context) == TextDirection.rtl
+        ? Symbols.chevron_left_rounded
+        : Symbols.chevron_right_rounded;
   }
 
   void _showDatePickerDialog(BuildContext context, ThemeData theme) async {
@@ -230,230 +216,166 @@ class OverviewTab extends StatelessWidget {
   ) {
     final colorScheme = theme.colorScheme;
     final appColors = AppColors.of(context);
-    final remainingBudget =
-        _dailyAllowanceWithRollover + _todayIncome - _todaySpent;
-    final isOverBudget = remainingBudget < 0;
+    final baseRounded = _baseDailyAllowance.roundToDouble();
+    final rolloverRounded = _rolloverAmount.roundToDouble();
 
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => Container(
         decoration: BoxDecoration(
           color: colorScheme.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        child: DraggableScrollableSheet(
-          initialChildSize: 0.62,
-          minChildSize: 0.42,
-          maxChildSize: 0.92,
-          expand: false,
-          builder: (context, scrollController) => Column(
-            children: [
-              Center(
-                child: Container(
-                  width: 34,
-                  height: 4,
-                  margin: const EdgeInsets.only(top: 14, bottom: 12),
-                  decoration: BoxDecoration(
-                    color: colorScheme.onSurfaceVariant.withOpacity(0.35),
-                    borderRadius: BorderRadius.circular(2),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 34,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 18),
+                    decoration: BoxDecoration(
+                      color: colorScheme.onSurfaceVariant.withOpacity(0.35),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      AppStrings.budgetBreakdown,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Symbols.close_rounded, size: 22),
-                      onPressed: () => Navigator.pop(sheetCtx),
-                    ),
-                  ],
+                Text(
+                  AppStrings.budgetBreakdown,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
-              ),
-              Divider(
-                height: 1,
-                color: colorScheme.outlineVariant.withOpacity(0.4),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.all(22),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       if (!_isPastFinalDate) ...[
-                        _buildExplanationRow(
-                          context,
+                        _buildBreakdownRow(
                           theme,
-                          AppStrings.baseDailyAllowance,
-                          _baseDailyAllowance,
-                          Symbols.calendar_today_rounded,
-                          colorScheme.primary,
+                          label: AppStrings.baseDailyAllowance,
+                          value: _formatCurrency(context, baseRounded),
+                          valueColor: colorScheme.onSurface,
                         ),
-                        const SizedBox(height: 12),
-                        _buildExplanationRow(
-                          context,
+                        const SizedBox(height: 14),
+                        _buildBreakdownRow(
                           theme,
-                          AppStrings.rolloverFromPreviousDays,
-                          _effectiveRollover,
-                          Symbols.trending_up_rounded,
-                          appColors.income,
+                          label: AppStrings.rolloverFromPreviousDays,
+                          value: _formatCurrency(
+                            context,
+                            rolloverRounded,
+                            forceSign: rolloverRounded > 0 ? '+' : null,
+                          ),
+                          valueColor: rolloverRounded > 0
+                              ? appColors.income
+                              : colorScheme.onSurfaceVariant,
                         ),
-                        const SizedBox(height: 12),
-                        _buildExplanationRow(
-                          context,
+                        const SizedBox(height: 14),
+                        _buildBreakdownRow(
                           theme,
-                          AppStrings.todaysIncome,
-                          _todayIncome,
-                          Symbols.add_circle_rounded,
-                          appColors.income,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildExplanationRow(
-                          context,
-                          theme,
-                          AppStrings.todaysSpending,
-                          -_todaySpent,
-                          Symbols.do_not_disturb_on_rounded,
-                          appColors.expense,
-                        ),
-                        Divider(
-                          height: 24,
-                          color: colorScheme.outlineVariant.withOpacity(0.4),
-                        ),
-                        _buildExplanationRow(
-                          context,
-                          theme,
-                          AppStrings.remainingBudget,
-                          remainingBudget,
-                          Symbols.account_balance_wallet_rounded,
-                          isOverBudget ? appColors.expense : appColors.income,
-                          isBold: true,
+                          label: AppStrings.todaysSpending,
+                          value: _formatCurrency(
+                            context,
+                            _todaySpent,
+                            forceSign: _todaySpent > 0 ? '-' : null,
+                          ),
+                          valueColor: _todaySpent > 0
+                              ? appColors.expense
+                              : colorScheme.onSurfaceVariant,
                         ),
                       ] else ...[
-                        _buildExplanationRow(
-                          context,
+                        _buildBreakdownRow(
                           theme,
-                          AppStrings.finalBalance,
-                          _currentBalance,
-                          Symbols.account_balance_wallet_rounded,
-                          _currentBalance >= 0
+                          label: AppStrings.finalBalance,
+                          value: _formatCurrency(context, _currentBalance),
+                          valueColor: _currentBalance >= 0
                               ? appColors.income
                               : appColors.expense,
-                          isBold: true,
                         ),
-                        const SizedBox(height: 12),
-                        _buildExplanationRow(
-                          context,
+                        const SizedBox(height: 14),
+                        _buildBreakdownRow(
                           theme,
-                          AppStrings.startingBudget,
-                          _totalAvailableFunds,
-                          Symbols.payments_rounded,
-                          colorScheme.primary,
+                          label: AppStrings.startingBudget,
+                          value: _formatCurrency(context, _totalAvailableFunds),
+                          valueColor: colorScheme.onSurface,
                         ),
                       ],
-                      const SizedBox(height: 18),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  Symbols.lightbulb_rounded,
-                                  size: 16,
-                                  color: colorScheme.primary,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  _isPastFinalDate
-                                      ? AppStrings.periodSummary
-                                      : AppStrings.howItWorks,
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: colorScheme.primary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _isPastFinalDate
-                                  ? (_currentBalance >= 0
-                                      ? AppStrings.periodEndedSuccess
-                                      : AppStrings.periodEndedOverspent)
-                                  : AppStrings.budgetExplanationText,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                                height: 1.55,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 50,
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(sheetCtx),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colorScheme.primary,
+                      foregroundColor: colorScheme.onPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: Text(
+                      AppStrings.close,
+                      style: const TextStyle(
+                        fontFamily: AppTypography.textFamily,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildExplanationRow(
-    BuildContext context,
-    ThemeData theme,
-    String label,
-    double amount,
-    IconData icon,
-    Color color, {
-    bool isBold = false,
+  Widget _buildBreakdownRow(
+    ThemeData theme, {
+    required String label,
+    required String value,
+    required Color valueColor,
   }) {
-    final appColors = AppColors.of(context);
     return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: color.withAlpha(0x1A),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, size: 18, color: color),
-        ),
-        const SizedBox(width: 12),
         Expanded(
           child: Text(
             label,
-            style: theme.textTheme.bodyMedium?.copyWith(
+            style: TextStyle(
+              fontFamily: AppTypography.textFamily,
               fontSize: 14,
-              fontWeight: isBold ? FontWeight.w800 : FontWeight.w500,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurface,
             ),
           ),
         ),
+        const SizedBox(width: 12),
         Text(
-          _formatCurrency(context, amount),
+          value,
           style: AppTypography.numeric(
-            fontSize: 14,
-            fontWeight: isBold ? FontWeight.w800 : FontWeight.w700,
-            color: amount < 0 ? appColors.expense : color,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+            color: valueColor,
           ),
         ),
       ],
@@ -871,7 +793,7 @@ class OverviewTab extends StatelessWidget {
                             ),
                           ),
                           Icon(
-                            Symbols.chevron_right_rounded,
+                            _chevronIcon(context),
                             color: colorScheme.onSurfaceVariant,
                           ),
                         ],
@@ -1279,8 +1201,7 @@ class OverviewTab extends StatelessWidget {
       );
     }
 
-    final remainingBudget =
-        _dailyAllowanceWithRollover + _todayIncome - _todaySpent;
+    final remainingBudget = _todayBudgetRemaining;
     final isOverBudget = remainingBudget < 0;
 
     return GestureDetector(
