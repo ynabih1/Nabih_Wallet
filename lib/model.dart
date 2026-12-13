@@ -1,47 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:wallet/helper/icon.dart';
 
-class Account {
-  final String id;
-  final String name;
-  final AccountType type;
-  final double initialBalance;
-  final IconData icon;
-  final Color color;
-
-  Account({
-    required this.id,
-    required this.name,
-    required this.type,
-    required this.initialBalance,
-    required this.icon,
-    required this.color,
-  });
-
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'type': type.toString(),
-    'initialBalance': initialBalance,
-    'iconName': IconHelper.getIconName(icon),
-    'color': color.value,
-  };
-
-  factory Account.fromJson(Map<String, dynamic> json) => Account(
-    id: json['id'].toString(),
-    name: json['name'] ?? '',
-    type: AccountType.values.firstWhere(
-      (e) => e.toString() == json['type'],
-      orElse: () => AccountType.wallet,
-    ),
-    initialBalance: (json['initialBalance'] as num? ?? 0).toDouble(),
-    icon: IconHelper.getIcon(json['iconName'] ?? 'account_balance_wallet'),
-    color: Color(json['color'] ?? Colors.teal.value),
-  );
-}
-
-enum AccountType { wallet, bank, card, savings, investment }
-
 class Category {
   final String id;
   final String name;
@@ -60,22 +19,22 @@ class Category {
   });
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'iconName': IconHelper.getIconName(icon),
-    'color': color.value,
-    'isExpense': isExpense,
-    'isDeletable': isDeletable,
-  };
+        'id': id,
+        'name': name,
+        'iconName': IconHelper.getIconName(icon),
+        'color': color.value,
+        'isExpense': isExpense,
+        'isDeletable': isDeletable,
+      };
 
   factory Category.fromJson(Map<String, dynamic> json) => Category(
-    id: json['id'].toString(),
-    name: json['name'] ?? '',
-    icon: IconHelper.getIcon(json['iconName'] ?? 'more_horiz'),
-    color: Color(json['color'] ?? Colors.grey.value),
-    isExpense: json['isExpense'] ?? true,
-    isDeletable: json['isDeletable'] ?? true,
-  );
+        id: json['id'].toString(),
+        name: json['name'] ?? '',
+        icon: IconHelper.getIcon(json['iconName'] ?? 'more_horiz'),
+        color: Color(json['color'] ?? Colors.grey.value),
+        isExpense: json['isExpense'] ?? true,
+        isDeletable: json['isDeletable'] ?? true,
+      );
 }
 
 class Transaction {
@@ -83,39 +42,45 @@ class Transaction {
   final double amount;
   final bool isIncome;
   final DateTime date;
-  final String accountId;
   final String categoryId;
   final String note;
+  final bool isLegacyTransfer;
 
   Transaction({
     required this.id,
     required this.amount,
     required this.isIncome,
     required this.date,
-    required this.accountId,
     required this.categoryId,
     this.note = '',
+    this.isLegacyTransfer = false,
   });
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'amount': amount,
-    'isIncome': isIncome,
-    'date': date.toIso8601String(),
-    'accountId': accountId,
-    'categoryId': categoryId,
-    'note': note,
-  };
+        'id': id,
+        'amount': amount,
+        'isIncome': isIncome,
+        'date': date.toIso8601String(),
+        'categoryId': categoryId,
+        'note': note,
+        if (isLegacyTransfer) 'isLegacyTransfer': true,
+      };
 
-  factory Transaction.fromJson(Map<String, dynamic> json) => Transaction(
-    id: json['id'].toString(),
-    amount: (json['amount'] as num? ?? 0).toDouble(),
-    isIncome: json['isIncome'] ?? false,
-    date: DateTime.parse(json['date']),
-    accountId: json['accountId'].toString(),
-    categoryId: json['categoryId'].toString(),
-    note: json['note'] ?? '',
-  );
+  factory Transaction.fromJson(Map<String, dynamic> json) {
+    final id = json['id'].toString();
+    final isLegacy = json['isLegacyTransfer'] == true ||
+        id.endsWith('_out') ||
+        id.endsWith('_in');
+    return Transaction(
+      id: id,
+      amount: (json['amount'] as num? ?? 0).toDouble(),
+      isIncome: json['isIncome'] ?? false,
+      date: DateTime.tryParse(json['date']?.toString() ?? '') ?? DateTime.now(),
+      categoryId: json['categoryId']?.toString() ?? '',
+      note: json['note'] ?? '',
+      isLegacyTransfer: isLegacy,
+    );
+  }
 }
 
 enum DebtType { personal, loan, card, installment, business }
@@ -138,25 +103,25 @@ class Debt {
   });
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'type': type.toString(),
-    'initialAmount': initialAmount,
-    'iconName': IconHelper.getIconName(icon),
-    'color': color.value,
-  };
+        'id': id,
+        'name': name,
+        'type': type.toString(),
+        'initialAmount': initialAmount,
+        'iconName': IconHelper.getIconName(icon),
+        'color': color.value,
+      };
 
   factory Debt.fromJson(Map<String, dynamic> json) => Debt(
-    id: json['id'].toString(),
-    name: json['name'] ?? '',
-    type: DebtType.values.firstWhere(
-      (e) => e.toString() == json['type'],
-      orElse: () => DebtType.personal,
-    ),
-    initialAmount: (json['initialAmount'] as num? ?? 0).toDouble(),
-    icon: IconHelper.getIcon(json['iconName'] ?? 'payments'),
-    color: Color(json['color'] ?? Colors.teal.value),
-  );
+        id: json['id'].toString(),
+        name: json['name'] ?? '',
+        type: DebtType.values.firstWhere(
+          (e) => e.toString() == json['type'],
+          orElse: () => DebtType.personal,
+        ),
+        initialAmount: (json['initialAmount'] as num? ?? 0).toDouble(),
+        icon: IconHelper.getIcon(json['iconName'] ?? 'payments'),
+        color: Color(json['color'] ?? Colors.teal.value),
+      );
 }
 
 class DebtTransaction {
@@ -166,7 +131,6 @@ class DebtTransaction {
   final bool isPayment;
   final DateTime date;
   final String note;
-  final String? accountId;
 
   DebtTransaction({
     required this.id,
@@ -175,18 +139,16 @@ class DebtTransaction {
     required this.isPayment,
     required this.date,
     this.note = '',
-    this.accountId,
   });
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'debtId': debtId,
-    'amount': amount,
-    'isPayment': isPayment,
-    'date': date.toIso8601String(),
-    'note': note,
-    'accountId': accountId,
-  };
+        'id': id,
+        'debtId': debtId,
+        'amount': amount,
+        'isPayment': isPayment,
+        'date': date.toIso8601String(),
+        'note': note,
+      };
 
   factory DebtTransaction.fromJson(Map<String, dynamic> json) =>
       DebtTransaction(
@@ -194,8 +156,8 @@ class DebtTransaction {
         debtId: json['debtId'].toString(),
         amount: (json['amount'] as num? ?? 0).toDouble(),
         isPayment: json['isPayment'] ?? true,
-        date: DateTime.parse(json['date']),
+        date:
+            DateTime.tryParse(json['date']?.toString() ?? '') ?? DateTime.now(),
         note: json['note'] ?? '',
-        accountId: json['accountId']?.toString(),
       );
 }
