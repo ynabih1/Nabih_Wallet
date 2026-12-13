@@ -3,11 +3,13 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wallet/constants/app_strings.dart';
 import 'package:wallet/helper/icon.dart';
 import 'package:wallet/home.dart';
 import 'package:wallet/model.dart';
+import 'package:wallet/theme/app_theme.dart';
 import 'package:wallet/widgets/home_widget_helper.dart';
 
 class AppController extends StatefulWidget {
@@ -18,11 +20,8 @@ class AppController extends StatefulWidget {
 }
 
 class _AppControllerState extends State<AppController> {
-  static const String _defaultAccountId = 'default_wallet';
-
   String _currency = 'EGP';
   String _currencySymbol = 'ج.م';
-  double _totalBudget = 0;
   DateTime _finalDate = DateTime.now().add(const Duration(days: 30));
   List<Transaction> _transactions = [];
   List<Category> _categories = [];
@@ -49,15 +48,6 @@ class _AppControllerState extends State<AppController> {
     _loadData();
   }
 
-  Account _buildBudgetAccount(double budget) => Account(
-    id: _defaultAccountId,
-    name: 'Wallet',
-    type: AccountType.wallet,
-    initialBalance: budget,
-    icon: Icons.account_balance_wallet,
-    color: Colors.teal,
-  );
-
   Future<void> _loadData() async {
     final prefs = await SharedPreferences.getInstance();
     bool needsInitialSave = false;
@@ -70,29 +60,11 @@ class _AppControllerState extends State<AppController> {
     final dateString = prefs.getString('finalDate');
     DateTime finalDate;
     if (dateString != null) {
-      finalDate = DateTime.parse(dateString);
+      finalDate = DateTime.tryParse(dateString) ??
+          DateTime.now().add(const Duration(days: 30));
     } else {
       finalDate = DateTime.now().add(const Duration(days: 30));
       needsInitialSave = true;
-    }
-
-    List<Transaction> transactions = [];
-    final transactionsJson = prefs.getString('transactions');
-    if (transactionsJson != null) {
-      final List<dynamic> decoded = json.decode(transactionsJson);
-      transactions = decoded.map((e) => Transaction.fromJson(e)).toList();
-    }
-
-    double savedBudget = prefs.getDouble('totalBudget') ?? 0;
-    final accountsJson = prefs.getString('accounts');
-    if (savedBudget == 0 && accountsJson != null) {
-      final List<dynamic> decoded = json.decode(accountsJson);
-      final parsedAccounts = decoded.map((e) => Account.fromJson(e)).toList();
-      if (parsedAccounts.isNotEmpty) {
-        savedBudget = parsedAccounts
-            .where((a) => a.type != AccountType.savings)
-            .fold(0.0, (sum, a) => sum + a.initialBalance);
-      }
     }
 
     List<Category> categories;
@@ -103,6 +75,32 @@ class _AppControllerState extends State<AppController> {
     } else {
       categories = _getDefaultCategories();
       needsInitialSave = true;
+    }
+
+    final transferCatIds = categories
+        .where((c) => c.name.trim().toLowerCase() == 'transfer')
+        .map((c) => c.id)
+        .toSet();
+
+    List<Transaction> transactions = [];
+    final transactionsJson = prefs.getString('transactions');
+    if (transactionsJson != null) {
+      final List<dynamic> decoded = json.decode(transactionsJson);
+      transactions = decoded.map((e) {
+        final tx = Transaction.fromJson(e);
+        if (!tx.isLegacyTransfer && transferCatIds.contains(tx.categoryId)) {
+          return Transaction(
+            id: tx.id,
+            amount: tx.amount,
+            isIncome: tx.isIncome,
+            date: tx.date,
+            categoryId: tx.categoryId,
+            note: tx.note,
+            isLegacyTransfer: true,
+          );
+        }
+        return tx;
+      }).toList();
     }
 
     List<Debt> debts = [];
@@ -116,15 +114,13 @@ class _AppControllerState extends State<AppController> {
     final debtTxJson = prefs.getString('debtTransactions');
     if (debtTxJson != null) {
       final List<dynamic> decoded = json.decode(debtTxJson);
-      debtTransactions = decoded
-          .map((e) => DebtTransaction.fromJson(e))
-          .toList();
+      debtTransactions =
+          decoded.map((e) => DebtTransaction.fromJson(e)).toList();
     }
 
     setState(() {
       _currency = savedCurrency;
       _currencySymbol = savedSymbol;
-      _totalBudget = savedBudget;
       _finalDate = finalDate;
       _transactions = transactions;
       _categories = categories;
@@ -137,6 +133,8 @@ class _AppControllerState extends State<AppController> {
 
     if (needsInitialSave) {
       await _saveData();
+    } else {
+      await _syncHomeWidget();
     }
 
     if (_biometricEnabled) {
@@ -144,6 +142,28 @@ class _AppControllerState extends State<AppController> {
     } else {
       setState(() => _isAuthenticated = true);
     }
+  }
+
+  bool _isTransferTransaction(Transaction tx) {
+    if (tx.isLegacyTransfer) return true;
+    final cat = _categories.where((c) => c.id == tx.categoryId).firstOrNull;
+    return cat != null && cat.name.trim().toLowerCase() == 'transfer';
+  }
+
+  double _calculateCurrentMonthRemaining() {
+    final now = _debugCurrentDate ?? DateTime.now();
+    return _transactions.fold<double>(0.0, (sum, t) {
+      if (_isTransferTransaction(t)) return sum;
+      if (t.date.year != now.year || t.date.month != now.month) return sum;
+      return sum + (t.isIncome ? t.amount : -t.amount);
+    });
+  }
+
+  Future<void> _syncHomeWidget() async {
+    await HomeWidgetHelper.updateBalance(
+      balance: _calculateCurrentMonthRemaining(),
+      currencySymbol: _currencySymbol,
+    );
   }
 
   String _hashPin(String pin) {
@@ -171,10 +191,7 @@ class _AppControllerState extends State<AppController> {
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(AppStrings.incorrectPin),
-              backgroundColor: Colors.red,
-            ),
+            SnackBar(content: Text(AppStrings.incorrectPin)),
           );
         }
       }
@@ -218,7 +235,6 @@ class _AppControllerState extends State<AppController> {
                 e.toString(),
               ]),
             ),
-            backgroundColor: Colors.orange,
           ),
         );
       }
@@ -227,11 +243,16 @@ class _AppControllerState extends State<AppController> {
   }
 
   void _showAuthenticationFailedDialog() {
+    final colorScheme = Theme.of(context).colorScheme;
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        icon: const Icon(Icons.lock_outline, color: Colors.red, size: 48),
+        icon: Icon(
+          Symbols.lock_rounded,
+          color: colorScheme.error,
+          size: 44,
+        ),
         title: Text(AppStrings.authenticationFailedTitle),
         content: Text(AppStrings.biometricFailedMessage),
         actions: [
@@ -259,79 +280,74 @@ class _AppControllerState extends State<AppController> {
       Category(
         id: '1',
         name: 'Food',
-        icon: Icons.restaurant,
-        color: Colors.orange,
+        icon: Symbols.restaurant_rounded,
+        color: AppTheme.categoryOrange,
         isExpense: true,
       ),
       Category(
         id: '2',
         name: 'Transport',
-        icon: Icons.directions_car,
-        color: Colors.blue,
+        icon: Symbols.directions_car_rounded,
+        color: AppTheme.categoryBlue,
         isExpense: true,
       ),
       Category(
         id: '3',
         name: 'Shopping',
-        icon: Icons.shopping_bag,
-        color: Colors.purple,
+        icon: Symbols.shopping_bag_rounded,
+        color: AppTheme.categoryPurple,
         isExpense: true,
       ),
       Category(
         id: '4',
         name: 'Entertainment',
-        icon: Icons.movie,
-        color: Colors.pink,
+        icon: Symbols.movie_rounded,
+        color: AppTheme.categoryPink,
         isExpense: true,
       ),
       Category(
         id: '5',
         name: 'Bills',
-        icon: Icons.receipt_long,
-        color: Colors.red,
+        icon: Symbols.receipt_long_rounded,
+        color: AppTheme.categoryRed,
         isExpense: true,
       ),
       Category(
         id: '6',
         name: 'Health',
-        icon: Icons.medical_services,
-        color: Colors.green,
+        icon: Symbols.medical_services_rounded,
+        color: AppTheme.categoryGreen,
         isExpense: true,
       ),
       Category(
         id: '7',
         name: 'Salary',
-        icon: Icons.payments,
-        color: Colors.teal,
+        icon: Symbols.payments_rounded,
+        color: AppTheme.categoryTeal,
         isExpense: false,
       ),
       Category(
         id: '8',
         name: 'Business',
-        icon: Icons.business,
-        color: Colors.indigo,
+        icon: Symbols.business_rounded,
+        color: AppTheme.categoryIndigo,
         isExpense: false,
       ),
       Category(
         id: '9',
         name: 'Gifts',
-        icon: Icons.card_giftcard,
-        color: Colors.amber,
+        icon: Symbols.card_giftcard_rounded,
+        color: AppTheme.categoryAmber,
         isExpense: false,
       ),
       Category(
         id: '11',
         name: 'Other',
-        icon: Icons.more_horiz,
-        color: Colors.grey,
+        icon: Symbols.more_horiz_rounded,
+        color: AppTheme.categoryGrey,
         isExpense: false,
       ),
     ];
-  }
-
-  bool _isTransferCategory(String categoryId) {
-    final cat = _categories.where((c) => c.id == categoryId).firstOrNull;
-    return cat != null && cat.name.toLowerCase() == 'transfer';
   }
 
   Future<void> _saveData() async {
@@ -339,32 +355,17 @@ class _AppControllerState extends State<AppController> {
 
     await prefs.setString('currency', _currency);
     await prefs.setString('currencySymbol', _currencySymbol);
-    await prefs.setDouble('totalBudget', _totalBudget);
     await prefs.setString('finalDate', _finalDate.toIso8601String());
 
     if (_hashedPin != null) {
       await prefs.setString('auth_pin_hash', _hashedPin!);
     }
 
-    final currentBalance =
-        _totalBudget +
-        _transactions.fold<double>(0.0, (sum, t) {
-          if (_isTransferCategory(t.categoryId)) return sum;
-          return sum + (t.isIncome ? t.amount : -t.amount);
-        });
-
-    await HomeWidgetHelper.updateBalance(
-      balance: currentBalance,
-      currencySymbol: _currencySymbol,
-    );
+    await _syncHomeWidget();
 
     await prefs.setString(
       'transactions',
       json.encode(_transactions.map((e) => e.toJson()).toList()),
-    );
-    await prefs.setString(
-      'accounts',
-      json.encode([_buildBudgetAccount(_totalBudget).toJson()]),
     );
     await prefs.setString(
       'categories',
@@ -435,11 +436,6 @@ class _AppControllerState extends State<AppController> {
     _saveData();
   }
 
-  void _updateTotalBudget(double newBudget) {
-    setState(() => _totalBudget = newBudget);
-    _saveData();
-  }
-
   void _addDebt(Debt debt) {
     setState(() => _debts.add(debt));
     _saveData();
@@ -461,34 +457,9 @@ class _AppControllerState extends State<AppController> {
     _saveData();
   }
 
-  void _addDebtTransaction(DebtTransaction debtTx, {String? debtName}) {
+  void _addDebtTransaction(DebtTransaction debtTx) {
     setState(() {
       _debtTransactions.add(debtTx);
-
-      if (debtTx.isPayment && debtTx.accountId != null) {
-        final expenseCategory = _categories.firstWhere(
-          (c) => c.isExpense && c.name.toLowerCase() != 'transfer',
-          orElse: () => _categories.first,
-        );
-        final notePrefix = debtName != null
-            ? AppStrings.format(AppStrings.debtPaymentNote, [debtName])
-            : AppStrings.recordPayment;
-        final fullNote = debtTx.note.isNotEmpty
-            ? '$notePrefix - ${debtTx.note}'
-            : notePrefix;
-
-        _transactions.add(
-          Transaction(
-            id: 'debt_${debtTx.id}',
-            amount: debtTx.amount,
-            isIncome: false,
-            date: debtTx.date,
-            accountId: _defaultAccountId,
-            categoryId: expenseCategory.id,
-            note: fullNote,
-          ),
-        );
-      }
     });
     _saveData();
   }
@@ -496,7 +467,6 @@ class _AppControllerState extends State<AppController> {
   void _deleteDebtTransaction(String debtTransactionId) {
     setState(() {
       _debtTransactions.removeWhere((t) => t.id == debtTransactionId);
-      _transactions.removeWhere((t) => t.id == 'debt_$debtTransactionId');
     });
     _saveData();
   }
@@ -517,7 +487,6 @@ class _AppControllerState extends State<AppController> {
     setState(() {
       _currency = 'EGP';
       _currencySymbol = 'ج.م';
-      _totalBudget = 0;
       _finalDate = DateTime.now().add(const Duration(days: 30));
       _transactions = [];
       _categories = _getDefaultCategories();
@@ -532,61 +501,26 @@ class _AppControllerState extends State<AppController> {
   }
 
   Future<String> _exportData() async {
+    final visibleCategories = _categories
+        .where((c) => c.name.trim().toLowerCase() != 'transfer')
+        .toList();
+    final visibleTransactions =
+        _transactions.where((t) => !_isTransferTransaction(t)).toList();
+
     final data = {
       'app': 'Nabih Wallet',
-      'version': '1.0',
+      'version': '2.0',
       'exportDate': DateTime.now().toIso8601String(),
       'currency': _currency,
       'currencySymbol': _currencySymbol,
-      'totalBudget': _totalBudget,
       'finalDate': _finalDate.toIso8601String(),
       'biometricEnabled': _biometricEnabled,
-      'transactions': _transactions.map((e) => e.toJson()).toList(),
-      'accounts': [_buildBudgetAccount(_totalBudget).toJson()],
-      'categories': _categories.map((e) => e.toJson()).toList(),
+      'transactions': visibleTransactions.map((e) => e.toJson()).toList(),
+      'categories': visibleCategories.map((e) => e.toJson()).toList(),
       'debts': _debts.map((e) => e.toJson()).toList(),
       'debtTransactions': _debtTransactions.map((e) => e.toJson()).toList(),
     };
     return json.encode(data);
-  }
-
-  Color _colorFromKey(String? key) {
-    switch (key?.toLowerCase()) {
-      case 'amber':
-        return Colors.amber;
-      case 'orange':
-        return Colors.orange;
-      case 'teal':
-        return Colors.teal;
-      case 'indigo':
-        return Colors.indigo;
-      case 'brown':
-        return Colors.brown;
-      case 'blue':
-        return Colors.blue;
-      case 'purple':
-        return Colors.purple;
-      case 'emerald':
-      case 'green':
-        return Colors.green;
-      case 'pink':
-        return Colors.pink;
-      case 'violet':
-        return Colors.deepPurple;
-      case 'cyan':
-        return Colors.cyan;
-      case 'rose':
-      case 'red':
-        return Colors.red;
-      case 'lime':
-        return Colors.lime;
-      case 'slate':
-        return Colors.blueGrey;
-      case 'gray':
-      case 'grey':
-      default:
-        return Colors.grey;
-    }
   }
 
   Future<void> _importData(String jsonString) async {
@@ -595,22 +529,28 @@ class _AppControllerState extends State<AppController> {
 
       if (data['schemaVersion'] != null) {
         final importedCategories = <Category>[];
+        final transferCatIds = <String>{};
+
         if (data['categories'] is List) {
           for (final item in data['categories'] as List) {
             final map = item as Map<String, dynamic>;
-            importedCategories.add(
-              Category(
-                id: map['id'].toString(),
-                name: map['name']?.toString() ?? '',
-                icon: IconHelper.getIcon(
-                  map['iconKey']?.toString() ?? 'category',
-                ),
-                color: _colorFromKey(map['colorKey']?.toString()),
-                isExpense:
-                    (map['type']?.toString().toUpperCase() ?? 'EXPENSE') ==
-                    'EXPENSE',
+            final cat = Category(
+              id: map['id'].toString(),
+              name: map['name']?.toString() ?? '',
+              icon: IconHelper.getIcon(
+                map['iconKey']?.toString() ?? 'category',
               ),
+              color: AppTheme.categoryColorFromKey(
+                map['colorKey']?.toString(),
+              ),
+              isExpense:
+                  (map['type']?.toString().toUpperCase() ?? 'EXPENSE') ==
+                      'EXPENSE',
             );
+            if (cat.name.trim().toLowerCase() == 'transfer') {
+              transferCatIds.add(cat.id);
+            }
+            importedCategories.add(cat);
           }
         }
 
@@ -619,19 +559,25 @@ class _AppControllerState extends State<AppController> {
           for (final item in data['transactions'] as List) {
             final map = item as Map<String, dynamic>;
             final ts = (map['timestamp'] as num?)?.toInt();
+            final id = map['id'].toString();
+            final catId = map['categoryId'].toString();
+            final txType = map['type']?.toString().toUpperCase() ?? 'EXPENSE';
+            final isLegacyTransfer = txType == 'TRANSFER' ||
+                transferCatIds.contains(catId) ||
+                id.endsWith('_out') ||
+                id.endsWith('_in');
+
             importedTransactions.add(
               Transaction(
-                id: map['id'].toString(),
+                id: id,
                 amount: (map['amount'] as num? ?? 0).toDouble(),
-                isIncome:
-                    (map['type']?.toString().toUpperCase() ?? 'EXPENSE') ==
-                    'INCOME',
+                isIncome: txType == 'INCOME',
                 date: ts != null
                     ? DateTime.fromMillisecondsSinceEpoch(ts)
                     : DateTime.now(),
-                accountId: _defaultAccountId,
-                categoryId: map['categoryId'].toString(),
+                categoryId: catId,
                 note: map['note']?.toString() ?? '',
+                isLegacyTransfer: isLegacyTransfer,
               ),
             );
           }
@@ -649,8 +595,8 @@ class _AppControllerState extends State<AppController> {
                 initialAmount:
                     ((map['initialAmount'] ?? map['amount'] ?? 0) as num)
                         .toDouble(),
-                icon: Icons.payments,
-                color: Colors.teal,
+                icon: Symbols.payments_rounded,
+                color: AppTheme.categoryTeal,
               ),
             );
           }
@@ -689,52 +635,66 @@ class _AppControllerState extends State<AppController> {
         return;
       }
 
+      // Standard backup format (safely ignores legacy 'accounts' & 'totalBudget')
+      List<Category> nextCategories = _categories;
+      if (data['categories'] is List) {
+        nextCategories = (data['categories'] as List)
+            .map((e) => Category.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      final transferCatIds = nextCategories
+          .where((c) => c.name.trim().toLowerCase() == 'transfer')
+          .map((c) => c.id)
+          .toSet();
+
+      List<Transaction> nextTransactions = _transactions;
+      if (data['transactions'] is List) {
+        nextTransactions = (data['transactions'] as List).map((e) {
+          final tx = Transaction.fromJson(e as Map<String, dynamic>);
+          if (!tx.isLegacyTransfer && transferCatIds.contains(tx.categoryId)) {
+            return Transaction(
+              id: tx.id,
+              amount: tx.amount,
+              isIncome: tx.isIncome,
+              date: tx.date,
+              categoryId: tx.categoryId,
+              note: tx.note,
+              isLegacyTransfer: true,
+            );
+          }
+          return tx;
+        }).toList();
+      }
+
+      List<Debt> nextDebts = _debts;
+      if (data['debts'] is List) {
+        nextDebts = (data['debts'] as List)
+            .map((e) => Debt.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      List<DebtTransaction> nextDebtTx = _debtTransactions;
+      if (data['debtTransactions'] is List) {
+        nextDebtTx = (data['debtTransactions'] as List)
+            .map((e) => DebtTransaction.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
       setState(() {
-        _currency = data['currency'] ?? _currency;
-        _currencySymbol = data['currencySymbol'] ?? _currencySymbol;
-        _biometricEnabled = data['biometricEnabled'] ?? false;
+        _currency = data['currency']?.toString() ?? _currency;
+        _currencySymbol = data['currencySymbol']?.toString() ?? _currencySymbol;
+        _biometricEnabled = data['biometricEnabled'] == true;
 
         if (data['finalDate'] != null) {
-          _finalDate = DateTime.parse(data['finalDate']);
+          _finalDate =
+              DateTime.tryParse(data['finalDate'].toString()) ?? _finalDate;
         }
 
-        if (data['categories'] != null) {
-          final List<dynamic> categoriesJson = data['categories'];
-          _categories = categoriesJson
-              .map((e) => Category.fromJson(e))
-              .toList();
-        }
-
-        double importedBudget = (data['totalBudget'] as num? ?? 0).toDouble();
-        if (data['accounts'] != null) {
-          final List<dynamic> accountsJson = data['accounts'];
-          final parsedAccounts = accountsJson
-              .map((e) => Account.fromJson(e))
-              .toList();
-          if (parsedAccounts.isNotEmpty) {
-            importedBudget = _computeTotalBudget(parsedAccounts);
-          }
-        }
-        _totalBudget = importedBudget;
-
-        if (data['transactions'] != null) {
-          final List<dynamic> transactionsJson = data['transactions'];
-          _transactions = transactionsJson
-              .map((e) => Transaction.fromJson(e))
-              .toList();
-        }
-
-        if (data['debts'] != null) {
-          final List<dynamic> debtsJson = data['debts'];
-          _debts = debtsJson.map((e) => Debt.fromJson(e)).toList();
-        }
-
-        if (data['debtTransactions'] != null) {
-          final List<dynamic> debtTxJson = data['debtTransactions'];
-          _debtTransactions = debtTxJson
-              .map((e) => DebtTransaction.fromJson(e))
-              .toList();
-        }
+        _categories = nextCategories;
+        _transactions = nextTransactions;
+        _debts = nextDebts;
+        _debtTransactions = nextDebtTx;
       });
 
       await _saveData();
@@ -746,6 +706,9 @@ class _AppControllerState extends State<AppController> {
   @override
   Widget build(BuildContext context) {
     AppStrings.init(context);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
 
     if (_isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -755,6 +718,7 @@ class _AppControllerState extends State<AppController> {
       return _PinScreen(
         isSettingPin: _hashedPin == null,
         onPinEntered: _verifyPin,
+        onBackToBiometric: () => setState(() => _isPinFallback = false),
       );
     }
 
@@ -762,55 +726,58 @@ class _AppControllerState extends State<AppController> {
       return Scaffold(
         body: Center(
           child: Padding(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.all(28.0),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(24),
+                  width: 96,
+                  height: 96,
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primaryContainer,
+                    color: colorScheme.primaryContainer,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    Icons.lock_rounded,
-                    size: 64,
-                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    Symbols.lock_rounded,
+                    size: 46,
+                    fill: 1,
+                    weight: 500,
+                    color: colorScheme.onPrimaryContainer,
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
                 Text(
                   AppStrings.appName,
-                  style: TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurface,
+                  style: AppTypography.numeric(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w800,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   AppStrings.authenticateToAccess,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withOpacity(0.7),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 64),
+                const SizedBox(height: 56),
                 FilledButton.tonalIcon(
                   onPressed: _authenticateUser,
-                  icon: const Icon(Icons.fingerprint),
+                  icon: const Icon(Symbols.fingerprint_rounded, size: 20),
                   label: Text(AppStrings.authenticate),
                   style: FilledButton.styleFrom(
+                    backgroundColor: appColors.secondaryContainerSolid,
+                    foregroundColor: colorScheme.onSecondaryContainer,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 16,
+                      horizontal: 28,
+                      vertical: 14,
                     ),
+                    shape: const StadiumBorder(),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 TextButton(
                   onPressed: () => setState(() => _isPinFallback = true),
                   child: Text(AppStrings.usePinInstead),
@@ -825,7 +792,6 @@ class _AppControllerState extends State<AppController> {
     return HomeScreen(
       currency: _currency,
       currencySymbol: _currencySymbol,
-      totalBudget: _totalBudget,
       finalDate: _finalDate,
       transactions: _transactions,
       categories: _categories,
@@ -843,7 +809,6 @@ class _AppControllerState extends State<AppController> {
       onAddDebtTransaction: _addDebtTransaction,
       onDeleteDebtTransaction: _deleteDebtTransaction,
       onUpdateFinalDate: _updateFinalDate,
-      onUpdateBudget: _updateTotalBudget,
       onReset: _resetApp,
       onExportData: _exportData,
       onImportData: _importData,
@@ -858,8 +823,13 @@ class _AppControllerState extends State<AppController> {
 class _PinScreen extends StatefulWidget {
   final bool isSettingPin;
   final Future<void> Function(String pin) onPinEntered;
+  final VoidCallback? onBackToBiometric;
 
-  const _PinScreen({required this.isSettingPin, required this.onPinEntered});
+  const _PinScreen({
+    required this.isSettingPin,
+    required this.onPinEntered,
+    this.onBackToBiometric,
+  });
 
   @override
   State<_PinScreen> createState() => _PinScreenState();
@@ -911,11 +881,7 @@ class _PinScreenState extends State<_PinScreen> {
   void _showError(String message) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(message)),
       );
     }
   }
@@ -924,6 +890,7 @@ class _PinScreenState extends State<_PinScreen> {
   Widget build(BuildContext context) {
     AppStrings.init(context);
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       body: SafeArea(
@@ -931,62 +898,67 @@ class _PinScreenState extends State<_PinScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
+              constraints: const BoxConstraints(maxWidth: 360),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    alignment: Alignment.center,
+                  Center(
                     child: Container(
-                      padding: const EdgeInsets.all(24),
+                      width: 80,
+                      height: 80,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
+                        color: colorScheme.primaryContainer,
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        Icons.pin_outlined,
-                        size: 48,
-                        color: theme.colorScheme.onPrimaryContainer,
+                        Symbols.pin_rounded,
+                        size: 38,
+                        color: colorScheme.onPrimaryContainer,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   Text(
                     widget.isSettingPin
                         ? AppStrings.createPin
                         : AppStrings.enterYourPin,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
                     widget.isSettingPin
                         ? AppStrings.setPinFallbackDesc
                         : AppStrings.usePinToUnlock,
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 32),
                   TextField(
                     controller: _pinController,
                     obscureText: _obscurePin,
                     keyboardType: TextInputType.number,
                     maxLength: 8,
                     autofocus: true,
+                    style: AppTypography.numeric(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.onSurface,
+                    ),
                     decoration: InputDecoration(
                       labelText: AppStrings.pin,
                       hintText: AppStrings.enterPin,
-                      prefixIcon: const Icon(Icons.lock_outline),
+                      prefixIcon: const Icon(Symbols.lock_rounded),
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscurePin
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
+                              ? Symbols.visibility_rounded
+                              : Symbols.visibility_off_rounded,
                         ),
                         onPressed: () =>
                             setState(() => _obscurePin = !_obscurePin),
@@ -1004,15 +976,20 @@ class _PinScreenState extends State<_PinScreen> {
                       obscureText: _obscureConfirm,
                       keyboardType: TextInputType.number,
                       maxLength: 8,
+                      style: AppTypography.numeric(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onSurface,
+                      ),
                       decoration: InputDecoration(
                         labelText: AppStrings.confirmPin,
                         hintText: AppStrings.reenterPin,
-                        prefixIcon: const Icon(Icons.lock_outline),
+                        prefixIcon: const Icon(Symbols.lock_rounded),
                         suffixIcon: IconButton(
                           icon: Icon(
                             _obscureConfirm
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                                ? Symbols.visibility_rounded
+                                : Symbols.visibility_off_rounded,
                           ),
                           onPressed: () => setState(
                             () => _obscureConfirm = !_obscureConfirm,
@@ -1028,15 +1005,15 @@ class _PinScreenState extends State<_PinScreen> {
                     Text(
                       AppStrings.pinLengthHint,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
                   FilledButton(
                     onPressed: _isLoading ? null : _submit,
                     style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -1051,9 +1028,16 @@ class _PinScreenState extends State<_PinScreen> {
                             widget.isSettingPin
                                 ? AppStrings.setPin
                                 : AppStrings.unlock,
-                            style: const TextStyle(fontSize: 16),
                           ),
                   ),
+                  if (!widget.isSettingPin &&
+                      widget.onBackToBiometric != null) ...[
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: widget.onBackToBiometric,
+                      child: Text(AppStrings.authenticate),
+                    ),
+                  ],
                 ],
               ),
             ),
