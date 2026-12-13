@@ -71,6 +71,8 @@ class _PdfFonts {
     required this.outfitSemiBold,
     required this.outfitBold,
   });
+
+  List<pw.Font> get cairoFallback => [cairoRegular, cairoBold];
 }
 
 class PdfExpenseExporter {
@@ -101,20 +103,47 @@ class PdfExpenseExporter {
     'ديسمبر',
   ];
 
-  static String formatMonthLabel(int year, int month, {required bool isArabic}) {
+  static String _monthNameOnly(int month, {required bool isArabic}) {
     if (isArabic) {
-      return '${_arabicMonths[month - 1]} $year';
+      return _arabicMonths[month - 1];
     }
-    return DateFormat('MMMM yyyy', 'en_US').format(DateTime(year, month));
+    return DateFormat('MMMM', 'en_US').format(DateTime(2026, month));
+  }
+
+  static String formatMonthLabel(int year, int month, {required bool isArabic}) {
+    return '${_monthNameOnly(month, isArabic: isArabic)} $year';
   }
 
   static bool _containsArabic(String text) =>
       RegExp(r'[\u0600-\u06FF]').hasMatch(text);
 
+  static pw.ThemeData _buildPdfTheme(_PdfFonts fonts) {
+    return pw.ThemeData.withFont(
+      base: fonts.cairoRegular,
+      bold: fonts.cairoBold,
+      fontFallback: fonts.cairoFallback,
+    );
+  }
+
+  static pw.TextStyle _cairoStyle(
+    _PdfFonts fonts, {
+    required double fontSize,
+    required PdfColor color,
+    bool bold = false,
+  }) {
+    return pw.TextStyle(
+      font: bold ? fonts.cairoBold : fonts.cairoRegular,
+      fontBold: fonts.cairoBold,
+      fontFallback: fonts.cairoFallback,
+      fontSize: fontSize,
+      color: color,
+    );
+  }
+
   static pw.Widget _numericText(
     String text, {
     required pw.Font font,
-    required pw.Font fallbackFont,
+    required _PdfFonts fonts,
     required double fontSize,
     required PdfColor color,
   }) {
@@ -124,11 +153,46 @@ class PdfExpenseExporter {
         text,
         style: pw.TextStyle(
           font: font,
-          fontFallback: [fallbackFont],
+          fontFallback: fonts.cairoFallback,
           fontSize: fontSize,
           color: color,
         ),
       ),
+    );
+  }
+
+  static pw.Widget _monthYearWidget({
+    required int year,
+    required int month,
+    required bool isArabic,
+    required double fontSize,
+    required PdfColor color,
+    required _PdfFonts fonts,
+    double spacing = 5,
+  }) {
+    final monthName = _monthNameOnly(month, isArabic: isArabic);
+    return pw.Row(
+      mainAxisSize: pw.MainAxisSize.min,
+      crossAxisAlignment: pw.CrossAxisAlignment.center,
+      children: [
+        pw.Text(
+          monthName,
+          style: _cairoStyle(
+            fonts,
+            fontSize: fontSize,
+            color: color,
+            bold: true,
+          ),
+        ),
+        pw.SizedBox(width: spacing),
+        _numericText(
+          '$year',
+          font: fonts.outfitBold,
+          fonts: fonts,
+          fontSize: fontSize,
+          color: color,
+        ),
+      ],
     );
   }
 
@@ -138,7 +202,7 @@ class PdfExpenseExporter {
     required double fontSize,
     required PdfColor color,
     required pw.Font numberFont,
-    required pw.Font symbolFont,
+    required _PdfFonts fonts,
   }) {
     final safe = amount.abs() < 0.005 ? 0.0 : amount;
     final formatted = NumberFormat('#,##0.00', 'en_US').format(safe.abs());
@@ -155,7 +219,7 @@ class PdfExpenseExporter {
             '$sign$formatted',
             style: pw.TextStyle(
               font: numberFont,
-              fontFallback: [symbolFont],
+              fontFallback: fonts.cairoFallback,
               fontSize: fontSize,
               color: color,
             ),
@@ -166,10 +230,11 @@ class PdfExpenseExporter {
                 symbolIsRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
             child: pw.Text(
               currencySymbol,
-              style: pw.TextStyle(
-                font: symbolFont,
+              style: _cairoStyle(
+                fonts,
                 fontSize: fontSize * 0.82,
                 color: color,
+                bold: true,
               ),
             ),
           ),
@@ -309,12 +374,7 @@ class PdfExpenseExporter {
     required bool isArabic,
   }) async {
     final fonts = await _loadFonts();
-    final pdf = pw.Document(
-      theme: pw.ThemeData.withFont(
-        base: fonts.cairoRegular,
-        bold: fonts.cairoBold,
-      ),
-    );
+    final pdf = pw.Document(theme: _buildPdfTheme(fonts));
 
     _addMonthPages(
       pdf: pdf,
@@ -333,12 +393,7 @@ class PdfExpenseExporter {
     required bool isArabic,
   }) async {
     final fonts = await _loadFonts();
-    final pdf = pw.Document(
-      theme: pw.ThemeData.withFont(
-        base: fonts.cairoRegular,
-        bold: fonts.cairoBold,
-      ),
-    );
+    final pdf = pw.Document(theme: _buildPdfTheme(fonts));
 
     for (final monthReport in months) {
       _addMonthPages(
@@ -368,10 +423,7 @@ class PdfExpenseExporter {
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(36),
       textDirection: isArabic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-      theme: pw.ThemeData.withFont(
-        base: fonts.cairoRegular,
-        bold: fonts.cairoBold,
-      ),
+      theme: _buildPdfTheme(fonts),
       buildBackground: (context) => pw.FullPage(
         ignoreMargins: true,
         child: pw.Container(color: _pageBg),
@@ -430,7 +482,17 @@ class PdfExpenseExporter {
         maxPages: 100,
         footer: (context) => _buildFooter(context, fonts),
         build: (context) => [
-          _buildPageHeader(title: report.periodLabel, fonts: fonts),
+          _buildHeaderWrapper(
+            child: _monthYearWidget(
+              year: report.year,
+              month: report.month,
+              isArabic: isArabic,
+              fontSize: 20,
+              color: _textPrimary,
+              fonts: fonts,
+              spacing: 6,
+            ),
+          ),
           _buildSummaryCard(
             totalIncome: report.totalIncome,
             totalExpense: report.totalExpense,
@@ -512,9 +574,16 @@ class PdfExpenseExporter {
         maxPages: 100,
         footer: (context) => _buildFooter(context, fonts),
         build: (context) => [
-          _buildPageHeader(
-            title: isArabic ? 'ملخص جميع الشهور' : 'All Months Summary',
-            fonts: fonts,
+          _buildHeaderWrapper(
+            child: pw.Text(
+              isArabic ? 'ملخص جميع الشهور' : 'All Months Summary',
+              style: _cairoStyle(
+                fonts,
+                fontSize: 20,
+                color: _textPrimary,
+                bold: true,
+              ),
+            ),
           ),
           _buildSummaryCard(
             totalIncome: totalIncome,
@@ -547,21 +616,11 @@ class PdfExpenseExporter {
 
   // ── Document UI Components ─────────────────────────────────────────────────
 
-  static pw.Widget _buildPageHeader({
-    required String title,
-    required _PdfFonts fonts,
-  }) {
+  static pw.Widget _buildHeaderWrapper({required pw.Widget child}) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Text(
-          title,
-          style: pw.TextStyle(
-            font: fonts.cairoBold,
-            fontSize: 20,
-            color: _textPrimary,
-          ),
-        ),
+        child,
         pw.SizedBox(height: 10),
         pw.Container(height: 0.8, color: _dividerColor),
         pw.SizedBox(height: 16),
@@ -593,8 +652,8 @@ class PdfExpenseExporter {
             children: [
               pw.Text(
                 label,
-                style: pw.TextStyle(
-                  font: fonts.cairoRegular,
+                style: _cairoStyle(
+                  fonts,
                   fontSize: 9.5,
                   color: _textSecondary,
                 ),
@@ -606,7 +665,7 @@ class PdfExpenseExporter {
                 fontSize: 13.5,
                 color: valueColor,
                 numberFont: fonts.outfitBold,
-                symbolFont: fonts.cairoBold,
+                fonts: fonts,
               ),
             ],
           ),
@@ -653,6 +712,13 @@ class PdfExpenseExporter {
 
   static pw.Widget _buildCategoryTableHeader(bool isArabic, _PdfFonts fonts) {
     final endAlign = isArabic ? pw.TextAlign.left : pw.TextAlign.right;
+    final headerStyle = _cairoStyle(
+      fonts,
+      fontSize: 9,
+      color: _textSecondary,
+      bold: true,
+    );
+
     return pw.Container(
       padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 14),
       decoration: pw.BoxDecoration(
@@ -665,11 +731,7 @@ class PdfExpenseExporter {
             flex: 52,
             child: pw.Text(
               isArabic ? 'الفئة' : 'Category',
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
-                fontSize: 9,
-                color: _textSecondary,
-              ),
+              style: headerStyle,
             ),
           ),
           pw.Expanded(
@@ -677,11 +739,7 @@ class PdfExpenseExporter {
             child: pw.Text(
               isArabic ? 'النسبة' : 'Share',
               textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
-                fontSize: 9,
-                color: _textSecondary,
-              ),
+              style: headerStyle,
             ),
           ),
           pw.Expanded(
@@ -689,11 +747,7 @@ class PdfExpenseExporter {
             child: pw.Text(
               isArabic ? 'المبلغ' : 'Amount',
               textAlign: endAlign,
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
-                fontSize: 9,
-                color: _textSecondary,
-              ),
+              style: headerStyle,
             ),
           ),
         ],
@@ -725,10 +779,11 @@ class PdfExpenseExporter {
             flex: 52,
             child: pw.Text(
               item.categoryName,
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
+              style: _cairoStyle(
+                fonts,
                 fontSize: 10.5,
                 color: _textPrimary,
+                bold: true,
               ),
             ),
           ),
@@ -738,7 +793,7 @@ class PdfExpenseExporter {
               child: _numericText(
                 '${item.percentage.toStringAsFixed(1)}%',
                 font: fonts.outfitSemiBold,
-                fallbackFont: fonts.cairoRegular,
+                fonts: fonts,
                 fontSize: 10,
                 color: _textSecondary,
               ),
@@ -756,7 +811,7 @@ class PdfExpenseExporter {
                 fontSize: 10.5,
                 color: _textPrimary,
                 numberFont: fonts.outfitBold,
-                symbolFont: fonts.cairoBold,
+                fonts: fonts,
               ),
             ),
           ),
@@ -784,10 +839,11 @@ class PdfExpenseExporter {
             flex: 52,
             child: pw.Text(
               isArabic ? 'الإجمالي' : 'Total',
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
+              style: _cairoStyle(
+                fonts,
                 fontSize: 10.5,
                 color: _textPrimary,
+                bold: true,
               ),
             ),
           ),
@@ -797,7 +853,7 @@ class PdfExpenseExporter {
               child: _numericText(
                 '100%',
                 font: fonts.outfitBold,
-                fallbackFont: fonts.cairoBold,
+                fonts: fonts,
                 fontSize: 10,
                 color: _textSecondary,
               ),
@@ -815,7 +871,7 @@ class PdfExpenseExporter {
                 fontSize: 11,
                 color: _textPrimary,
                 numberFont: fonts.outfitBold,
-                symbolFont: fonts.cairoBold,
+                fonts: fonts,
               ),
             ),
           ),
@@ -826,6 +882,13 @@ class PdfExpenseExporter {
 
   static pw.Widget _buildAllMonthsTableHeader(bool isArabic, _PdfFonts fonts) {
     final endAlign = isArabic ? pw.TextAlign.left : pw.TextAlign.right;
+    final headerStyle = _cairoStyle(
+      fonts,
+      fontSize: 9,
+      color: _textSecondary,
+      bold: true,
+    );
+
     return pw.Container(
       padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 14),
       decoration: pw.BoxDecoration(
@@ -838,11 +901,7 @@ class PdfExpenseExporter {
             flex: 28,
             child: pw.Text(
               isArabic ? 'الشهر' : 'Month',
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
-                fontSize: 9,
-                color: _textSecondary,
-              ),
+              style: headerStyle,
             ),
           ),
           pw.Expanded(
@@ -850,11 +909,7 @@ class PdfExpenseExporter {
             child: pw.Text(
               isArabic ? 'الدخل' : 'Income',
               textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
-                fontSize: 9,
-                color: _textSecondary,
-              ),
+              style: headerStyle,
             ),
           ),
           pw.Expanded(
@@ -862,11 +917,7 @@ class PdfExpenseExporter {
             child: pw.Text(
               isArabic ? 'المصروف' : 'Expense',
               textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
-                fontSize: 9,
-                color: _textSecondary,
-              ),
+              style: headerStyle,
             ),
           ),
           pw.Expanded(
@@ -874,11 +925,7 @@ class PdfExpenseExporter {
             child: pw.Text(
               isArabic ? 'المتبقي' : 'Remaining',
               textAlign: endAlign,
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
-                fontSize: 9,
-                color: _textSecondary,
-              ),
+              style: headerStyle,
             ),
           ),
         ],
@@ -910,13 +957,14 @@ class PdfExpenseExporter {
         children: [
           pw.Expanded(
             flex: 28,
-            child: pw.Text(
-              monthData.periodLabel,
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
-                fontSize: 10,
-                color: _textPrimary,
-              ),
+            child: _monthYearWidget(
+              year: monthData.year,
+              month: monthData.month,
+              isArabic: isArabic,
+              fontSize: 10,
+              color: _textPrimary,
+              fonts: fonts,
+              spacing: 4,
             ),
           ),
           pw.Expanded(
@@ -928,7 +976,7 @@ class PdfExpenseExporter {
                 fontSize: 10,
                 color: _incomeGreen,
                 numberFont: fonts.outfitBold,
-                symbolFont: fonts.cairoBold,
+                fonts: fonts,
               ),
             ),
           ),
@@ -941,7 +989,7 @@ class PdfExpenseExporter {
                 fontSize: 10,
                 color: _expenseRed,
                 numberFont: fonts.outfitBold,
-                symbolFont: fonts.cairoBold,
+                fonts: fonts,
               ),
             ),
           ),
@@ -957,7 +1005,7 @@ class PdfExpenseExporter {
                 fontSize: 10,
                 color: remColor,
                 numberFont: fonts.outfitBold,
-                symbolFont: fonts.cairoBold,
+                fonts: fonts,
               ),
             ),
           ),
@@ -989,10 +1037,11 @@ class PdfExpenseExporter {
             flex: 28,
             child: pw.Text(
               isArabic ? 'الإجمالي الكلي' : 'Grand Total',
-              style: pw.TextStyle(
-                font: fonts.cairoBold,
+              style: _cairoStyle(
+                fonts,
                 fontSize: 10,
                 color: _textPrimary,
+                bold: true,
               ),
             ),
           ),
@@ -1005,7 +1054,7 @@ class PdfExpenseExporter {
                 fontSize: 10,
                 color: _incomeGreen,
                 numberFont: fonts.outfitBold,
-                symbolFont: fonts.cairoBold,
+                fonts: fonts,
               ),
             ),
           ),
@@ -1018,7 +1067,7 @@ class PdfExpenseExporter {
                 fontSize: 10,
                 color: _expenseRed,
                 numberFont: fonts.outfitBold,
-                symbolFont: fonts.cairoBold,
+                fonts: fonts,
               ),
             ),
           ),
@@ -1034,7 +1083,7 @@ class PdfExpenseExporter {
                 fontSize: 10,
                 color: remColor,
                 numberFont: fonts.outfitBold,
-                symbolFont: fonts.cairoBold,
+                fonts: fonts,
               ),
             ),
           ),
@@ -1053,8 +1102,8 @@ class PdfExpenseExporter {
       child: pw.Center(
         child: pw.Text(
           message,
-          style: pw.TextStyle(
-            font: fonts.cairoRegular,
+          style: _cairoStyle(
+            fonts,
             fontSize: 10,
             color: _textSecondary,
           ),
@@ -1074,7 +1123,7 @@ class PdfExpenseExporter {
             child: _numericText(
               '${context.pageNumber} / ${context.pagesCount}',
               font: fonts.outfitRegular,
-              fallbackFont: fonts.cairoRegular,
+              fonts: fonts,
               fontSize: 9,
               color: _textSecondary,
             ),
