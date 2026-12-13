@@ -31,6 +31,7 @@ class AppLocalizations {
       'spent': 'Spent',
       'expenses': 'Expenses',
       'weeklyTrend': 'Weekly Trend',
+      'weeklySpendingTrend': 'Weekly Spending Trend',
       'topCategories': 'Top Categories',
       'viewAllCount': 'View All ({})',
       'showLess': 'Show Less',
@@ -104,7 +105,7 @@ class AppLocalizations {
       'thisMonthSpent': 'This Month Spent',
       'thisMonthIncome': 'This Month Income',
       'viewAll': 'View All',
-      'ofBudget': 'of {} budget',
+      'ofBudget': 'of {} total income',
       'todaysBudgetRemaining': 'Today\'s Budget Remaining',
       'budgetBreakdown': 'Budget Breakdown',
       'baseDailyAllowance': 'Base Daily Allowance',
@@ -117,8 +118,7 @@ class AppLocalizations {
       'budgetExplanationText':
           'Your base daily allowance is calculated from your remaining balance divided by days left.\n\n'
           'When you spend less than your allowance, the savings roll over to the next day as a bonus.\n\n'
-          'If you overspend, your rollover resets to zero, but your base allowance adjusts automatically based on your new balance.\n\n'
-          'Today\'s income immediately increases your available budget for today.',
+          'If you overspend, your rollover resets to zero, but your base allowance adjusts automatically based on your new balance.',
       'ended': 'Ended',
 
       // Home & Navigation
@@ -276,6 +276,7 @@ class AppLocalizations {
       'spent': 'المصروف',
       'expenses': 'المصروفات',
       'weeklyTrend': 'الاتجاه الأسبوعي',
+      'weeklySpendingTrend': 'اتجاه الصرف الأسبوعي',
       'topCategories': 'أعلى الفئات',
       'viewAllCount': 'عرض الكل ({})',
       'showLess': 'عرض أقل',
@@ -348,7 +349,7 @@ class AppLocalizations {
       'thisMonthSpent': 'مصروف الشهر',
       'thisMonthIncome': 'دخل الشهر',
       'viewAll': 'عرض الكل',
-      'ofBudget': 'من ميزانية {}',
+      'ofBudget': 'من إجمالي الدخل {}',
       'todaysBudgetRemaining': 'المتبقي من ميزانية اليوم',
       'budgetBreakdown': 'تفاصيل الميزانية',
       'baseDailyAllowance': 'المخصص اليومي الأساسي',
@@ -361,8 +362,7 @@ class AppLocalizations {
       'budgetExplanationText':
           'يُحسب المخصص اليومي الأساسي بقسمة الرصيد المتبقي على عدد الأيام المتبقية.\n\n'
           'عند إنفاق أقل من المخصص اليومي، يُرحّل الفائض كرصيد إضافي لليوم التالي.\n\n'
-          'إذا تجاوزت الحد اليومي، يعود الفائض إلى الصفر ويتعدل المخصص الأساسي تلقائياً حسب رصيدك الجديد.\n\n'
-          'دخل اليوم يرفع ميزانيتك المتاحة لليوم فوراً.',
+          'إذا تجاوزت الحد اليومي، يعود الفائض إلى الصفر ويتعدل المخصص الأساسي تلقائياً حسب رصيدك الجديد.',
       'ended': 'انتهت',
 
       // Home & Navigation
