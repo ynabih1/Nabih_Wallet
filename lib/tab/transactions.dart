@@ -121,6 +121,12 @@ class TransactionsTabState extends State<TransactionsTab> {
         : _englishWeekdays[idx];
   }
 
+  IconData _chevronIcon(BuildContext context) {
+    return Directionality.of(context) == TextDirection.rtl
+        ? Symbols.chevron_left_rounded
+        : Symbols.chevron_right_rounded;
+  }
+
   // Called from HomeScreen SliverAppBar PDF icon button
   void openPdfExportSheet() {
     final hostContext = context;
@@ -1603,7 +1609,7 @@ class TransactionsTabState extends State<TransactionsTab> {
                             ),
                           ),
                           Icon(
-                            Symbols.chevron_right_rounded,
+                            _chevronIcon(context),
                             color: colorScheme.onSurfaceVariant,
                           ),
                         ],
