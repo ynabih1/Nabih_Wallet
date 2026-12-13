@@ -373,6 +373,9 @@ class AppStrings {
       _localizations?.translate('expenses') ?? 'Expenses';
   static String get weeklyTrend =>
       _localizations?.translate('weeklyTrend') ?? 'Weekly Trend';
+  static String get weeklySpendingTrend =>
+      _localizations?.translate('weeklySpendingTrend') ??
+      'Weekly Spending Trend';
   static String get topCategories =>
       _localizations?.translate('topCategories') ?? 'Top Categories';
   static String get viewAllCount =>
@@ -518,7 +521,7 @@ class AppStrings {
   static String get viewAll =>
       _localizations?.translate('viewAll') ?? 'View All';
   static String get ofBudget =>
-      _localizations?.translate('ofBudget') ?? 'of {} budget';
+      _localizations?.translate('ofBudget') ?? 'of {} total income';
   static String get todaysBudgetRemaining =>
       _localizations?.translate('todaysBudgetRemaining') ??
       'Today\'s Budget Remaining';
