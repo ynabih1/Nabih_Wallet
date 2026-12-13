@@ -1116,7 +1116,7 @@ class PdfExpenseExporter {
     );
   }
 
-static Future<bool> savePdf({
+  static Future<bool> savePdf({
     required Uint8List bytes,
     required String fileName,
   }) async {
@@ -1142,3 +1142,4 @@ static Future<bool> savePdf({
     }
     return true;
   }
+}
