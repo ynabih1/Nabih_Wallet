@@ -1116,7 +1116,7 @@ class PdfExpenseExporter {
     );
   }
 
-  static Future<bool> savePdf({
+static Future<bool> savePdf({
     required Uint8List bytes,
     required String fileName,
   }) async {
@@ -1131,7 +1131,7 @@ class PdfExpenseExporter {
     );
     if (outputPath == null || outputPath.trim().isEmpty) return false;
 
-    if (!outputPath.startsWith('content://')) {
+    if (!Platform.isAndroid && !Platform.isIOS) {
       final file = File(outputPath);
       if (!await file.exists() || await file.length() == 0) {
         await file.writeAsBytes(bytes, flush: true);
@@ -1142,4 +1142,3 @@ class PdfExpenseExporter {
     }
     return true;
   }
-}
