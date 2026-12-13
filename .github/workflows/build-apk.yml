@@ -1,4 +1,261 @@
-cat << 'EOF' > android/app/src/main/res/drawable/ic_launcher_foreground.xml
+name: Build Nabih Wallet APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Release APK (Android 8+)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Bundle Cairo & Outfit Fonts (matching UI Preview)
+        run: |
+          mkdir -p assets/fonts
+          python3 - << 'PYEOF'
+          import os, re, urllib.request
+
+          def download_google_font(family_query, out_map):
+              req = urllib.request.Request(
+                  f"https://fonts.googleapis.com/css?family={family_query}",
+                  headers={"User-Agent": "Mozilla/5.0 (Linux; U; Android 2.2; en-us)"}
+              )
+              css = urllib.request.urlopen(req, timeout=25).read().decode("utf-8")
+              for block in css.split("@font-face"):
+                  w = re.search(r"font-weight:\s*(\d+)", block)
+                  u = re.search(r"url\((https://[^)]+\.ttf)\)", block)
+                  if w and u and w.group(1) in out_map:
+                      target = out_map[w.group(1)]
+                      if not os.path.exists(target):
+                          urllib.request.urlretrieve(u.group(1), target)
+                          print("Downloaded", target)
+
+          download_google_font("Cairo:400,500,600,700,800", {
+              "400": "assets/fonts/Cairo-Regular.ttf",
+              "500": "assets/fonts/Cairo-Medium.ttf",
+              "600": "assets/fonts/Cairo-SemiBold.ttf",
+              "700": "assets/fonts/Cairo-Bold.ttf",
+              "800": "assets/fonts/Cairo-ExtraBold.ttf",
+          })
+          download_google_font("Outfit:400,500,600,700,800", {
+              "400": "assets/fonts/Outfit-Regular.ttf",
+              "500": "assets/fonts/Outfit-Medium.ttf",
+              "600": "assets/fonts/Outfit-SemiBold.ttf",
+              "700": "assets/fonts/Outfit-Bold.ttf",
+              "800": "assets/fonts/Outfit-ExtraBold.ttf",
+          })
+
+          fallback_cairo = "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf"
+          for fname in [
+              "Cairo-Regular.ttf",
+              "Cairo-Medium.ttf",
+              "Cairo-SemiBold.ttf",
+              "Cairo-Bold.ttf",
+              "Cairo-ExtraBold.ttf",
+          ]:
+              path = os.path.join("assets/fonts", fname)
+              if not os.path.exists(path) or os.path.getsize(path) < 10000:
+                  urllib.request.urlretrieve(fallback_cairo, path)
+                  print("Fallback downloaded", path)
+
+          fallback_outfit = "https://raw.githubusercontent.com/google/fonts/main/ofl/outfit/Outfit%5Bwght%5D.ttf"
+          for fname in [
+              "Outfit-Regular.ttf",
+              "Outfit-Medium.ttf",
+              "Outfit-SemiBold.ttf",
+              "Outfit-Bold.ttf",
+              "Outfit-ExtraBold.ttf",
+          ]:
+              path = os.path.join("assets/fonts", fname)
+              if not os.path.exists(path) or os.path.getsize(path) < 10000:
+                  urllib.request.urlretrieve(fallback_outfit, path)
+                  print("Fallback downloaded", path)
+          PYEOF
+          ls -lh assets/fonts/
+
+      - name: Auto-Generate Android Project (if missing)
+        run: |
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            mkdir -p /tmp/nabih_backup
+            cp -r lib /tmp/nabih_backup/
+            cp pubspec.yaml /tmp/nabih_backup/
+            [ -d assets ] && cp -r assets /tmp/nabih_backup/
+            flutter create --platforms=android --org com.nabih --project-name wallet .
+            rm -rf lib
+            cp -r /tmp/nabih_backup/lib ./
+            cp /tmp/nabih_backup/pubspec.yaml ./
+            [ -d /tmp/nabih_backup/assets ] && cp -r /tmp/nabih_backup/assets ./
+            rm -rf /tmp/nabih_backup
+          fi
+
+      - name: Configure Android 8+ Compatibility, ProGuard & App Identity
+        run: |
+          cat << 'EOF' > android/app/proguard-rules.pro
+          -keep class androidx.work.impl.WorkDatabase { *; }
+          -keep class androidx.work.impl.WorkDatabase_Impl { *; }
+          -keep class * extends androidx.room.RoomDatabase { <init>(); }
+          -keep class * extends androidx.work.ListenableWorker { <init>(...); }
+          -keep class * extends androidx.work.InputMerger { <init>(); }
+          -keep class * implements androidx.versionedparcelable.VersionedParcelable { *; }
+          -keep class es.antonborri.home_widget.** { *; }
+          -keep class com.nabih.wallet.** { *; }
+          EOF
+
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
+            sed -i 's/minSdkVersion = flutter.minSdkVersion/minSdkVersion = 24/g' android/app/build.gradle.kts
+            cat << 'EOF' >> android/app/build.gradle.kts
+
+          android {
+              packaging {
+                  jniLibs {
+                      useLegacyPackaging = true
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      isMinifyEnabled = false
+                      isShrinkResources = false
+                  }
+              }
+          }
+
+          dependencies {
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("androidx.fragment:fragment-ktx:1.8.5")
+              implementation("androidx.work:work-runtime:2.11.2")
+          }
+          EOF
+          elif [ -f android/app/build.gradle ]; then
+            sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' android/app/build.gradle
+            sed -i 's/minSdk flutter.minSdkVersion/minSdk 24/g' android/app/build.gradle
+            cat << 'EOF' >> android/app/build.gradle
+
+          android {
+              packagingOptions {
+                  jniLibs {
+                      useLegacyPackaging = true
+                  }
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      shrinkResources false
+                  }
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'androidx.fragment:fragment-ktx:1.8.5'
+              implementation 'androidx.work:work-runtime:2.11.2'
+          }
+          EOF
+          fi
+
+          cat << 'EOF' > android/app/src/main/AndroidManifest.xml
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+              <uses-permission android:name="android.permission.USE_FINGERPRINT"/>
+
+              <application
+                  android:label="Nabih Wallet"
+                  android:name="${applicationName}"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher_round">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTop"
+                      android:taskAffinity=""
+                      android:theme="@style/LaunchTheme"
+                      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+                      android:hardwareAccelerated="true"
+                      android:windowSoftInputMode="adjustResize">
+                      <meta-data
+                          android:name="io.flutter.embedding.android.NormalTheme"
+                          android:resource="@style/NormalTheme" />
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+                  <meta-data
+                      android:name="io.flutter.embedding.android.EnableImpeller"
+                      android:value="false" />
+                  <meta-data
+                      android:name="flutterEmbedding"
+                      android:value="2" />
+              </application>
+
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.PROCESS_TEXT"/>
+                      <data android:mimeType="text/plain"/>
+                  </intent>
+              </queries>
+          </manifest>
+          EOF
+
+          mkdir -p android/app/src/main/res/values \
+                   android/app/src/main/res/values-night \
+                   android/app/src/main/res/values-v31 \
+                   android/app/src/main/res/values-night-v31
+
+          cat << 'EOF' > android/app/src/main/res/values/styles.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="LaunchTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+                  <item name="android:windowBackground">@drawable/launch_background</item>
+              </style>
+              <style name="NormalTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+                  <item name="android:windowBackground">?android:colorBackground</item>
+              </style>
+          </resources>
+          EOF
+          cp android/app/src/main/res/values/styles.xml android/app/src/main/res/values-night/styles.xml
+          cp android/app/src/main/res/values/styles.xml android/app/src/main/res/values-v31/styles.xml
+          cp android/app/src/main/res/values/styles.xml android/app/src/main/res/values-night-v31/styles.xml
+
+          MAIN_KT=$(find android/app/src/main -name "MainActivity.kt" | head -n 1)
+          MAIN_JAVA=$(find android/app/src/main -name "MainActivity.java" | head -n 1)
+          if [ -n "$MAIN_KT" ]; then
+            PKG=$(grep "^package " "$MAIN_KT" | head -n 1)
+            printf "%s\n\nimport io.flutter.embedding.android.FlutterFragmentActivity\n\nclass MainActivity : FlutterFragmentActivity()\n" "$PKG" > "$MAIN_KT"
+          elif [ -n "$MAIN_JAVA" ]; then
+            PKG=$(grep "^package " "$MAIN_JAVA" | head -n 1 | tr -d ';')
+            DIR=$(dirname "$MAIN_JAVA")
+            rm -f "$MAIN_JAVA"
+            printf "%s\n\nimport io.flutter.embedding.android.FlutterFragmentActivity\n\nclass MainActivity : FlutterFragmentActivity()\n" "$PKG" > "$DIR/MainActivity.kt"
+          fi
+
+          mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
+          cat << 'EOF' > android/app/src/main/res/drawable/ic_launcher_foreground.xml
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp"
               android:height="108dp"
@@ -29,3 +286,38 @@ cat << 'EOF' > android/app/src/main/res/drawable/ic_launcher_foreground.xml
                   android:endColor="#131314"/>
           </shape>
           EOF
+
+          cat << 'EOF' > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+              <monochrome android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+          cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+      - name: Get Flutter Dependencies
+        run: flutter pub get
+
+      - name: Build Universal Release APK
+        run: flutter build apk --release
+
+      - name: Rename APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Nabih-Wallet-Android8+.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Nabih-Wallet-APK
+          path: build/app/outputs/flutter-apk/Nabih-Wallet-Android8+.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/app/outputs/flutter-apk/Nabih-Wallet-Android8+.apk
+          generate_release_notes: true
