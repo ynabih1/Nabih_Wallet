@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:wallet/constants/app_strings.dart';
 import 'package:wallet/model.dart';
+import 'package:wallet/theme/app_theme.dart';
 import 'package:wallet/utils/input_formatters.dart';
 
 class DebtsTab extends StatelessWidget {
@@ -9,27 +11,11 @@ class DebtsTab extends StatelessWidget {
   final String currencySymbol;
   final List<DebtTransaction> debtTransactions;
   final List<Debt> debts;
-  final List<Account> accounts;
   final Function(Debt) onAddDebt;
   final Function(String) onDeleteDebt;
   final Function(int oldIndex, int newIndex) onReorderDebts;
-  final Function(DebtTransaction, {String? debtName}) onAddDebtTransaction;
+  final Function(DebtTransaction) onAddDebtTransaction;
   final Function(String) onDeleteDebtTransaction;
-
-  static const _arabicMonths = [
-    'يناير',
-    'فبراير',
-    'مارس',
-    'أبريل',
-    'مايو',
-    'يونيو',
-    'يوليو',
-    'أغسطس',
-    'سبتمبر',
-    'أكتوبر',
-    'نوفمبر',
-    'ديسمبر',
-  ];
 
   const DebtsTab({
     super.key,
@@ -37,7 +23,6 @@ class DebtsTab extends StatelessWidget {
     required this.currencySymbol,
     required this.debtTransactions,
     required this.debts,
-    required this.accounts,
     required this.onAddDebt,
     required this.onDeleteDebt,
     required this.onReorderDebts,
@@ -75,22 +60,22 @@ class DebtsTab extends StatelessWidget {
       debts.fold(0.0, (sum, d) => sum + _getDebtPaid(d.id));
 
   double get _totalOriginal => debts.fold(
-    0.0,
-    (sum, d) => sum + d.initialAmount + _getDebtAdded(d.id),
-  );
+        0.0,
+        (sum, d) => sum + d.initialAmount + _getDebtAdded(d.id),
+      );
 
-  String _formatCurrency(double amount, {String? forceSign}) {
-    final formatted = NumberFormat('#,##0', 'en_US').format(amount.abs());
-    final sign = forceSign ?? (amount < 0 ? '-' : '');
-    return '\u200E$sign$formatted\u200E $currencySymbol';
-  }
-
-  String _formatFullDate(BuildContext context, DateTime date) {
-    final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
-    if (isAr) {
-      return '${date.day} ${_arabicMonths[date.month - 1]} ${date.year}';
-    }
-    return DateFormat('MMM d, y', 'en_US').format(date);
+  String _formatCurrency(
+    BuildContext context,
+    double amount, {
+    String? forceSign,
+  }) {
+    return AppStrings.formatCurrency(
+      context,
+      amount,
+      currency,
+      currencySymbol,
+      forceSign: forceSign,
+    );
   }
 
   String _debtTypeLabel(DebtType type) {
@@ -112,9 +97,11 @@ class DebtsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     AppStrings.init(context);
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       children: [
         if (debts.isEmpty) ...[
           Center(
@@ -126,30 +113,28 @@ class DebtsTab extends StatelessWidget {
                     width: 80,
                     height: 80,
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.secondaryContainer.withOpacity(
-                        0.5,
-                      ),
+                      color: colorScheme.secondaryContainer,
                       borderRadius: BorderRadius.circular(24),
                     ),
                     child: Icon(
-                      Icons.credit_score_outlined,
+                      Symbols.credit_score_rounded,
                       size: 40,
-                      color: theme.colorScheme.onSecondaryContainer,
+                      color: colorScheme.onSecondaryContainer,
                     ),
                   ),
                   const SizedBox(height: 20),
                   Text(
                     AppStrings.noDebtsYet,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     AppStrings.addFirstDebt,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: colorScheme.onSurfaceVariant,
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -160,17 +145,19 @@ class DebtsTab extends StatelessWidget {
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
             onPressed: () => _showAddDebtDialog(context),
-            icon: const Icon(Icons.add, size: 20),
+            icon: const Icon(Symbols.add_rounded, size: 20),
             label: Text(AppStrings.addDebt),
             style: FilledButton.styleFrom(
               minimumSize: const Size(double.infinity, 52),
+              backgroundColor: appColors.secondaryContainerSolid,
+              foregroundColor: colorScheme.onSecondaryContainer,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
           ),
         ] else ...[
-          _buildTotalOverviewCard(theme),
+          _buildTotalOverviewCard(context, theme),
           const SizedBox(height: 12),
           ReorderableListView.builder(
             shrinkWrap: true,
@@ -205,14 +192,14 @@ class DebtsTab extends StatelessWidget {
                   totalDue: totalDue,
                   paymentCount: records.length,
                   index: index,
-                  formatCurrency: _formatCurrency,
+                  balanceText: _formatCurrency(context, balance),
                   onTap: () => _showDebtDetailsDialog(context, debt),
                   onQuickPay: balance > 0
                       ? () => _showRecordEntryDialog(
-                          context,
-                          debt,
-                          isPayment: true,
-                        )
+                            context,
+                            debt,
+                            isPayment: true,
+                          )
                       : null,
                 ),
               );
@@ -221,45 +208,45 @@ class DebtsTab extends StatelessWidget {
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
             onPressed: () => _showAddDebtDialog(context),
-            icon: const Icon(Icons.add, size: 20),
+            icon: const Icon(Symbols.add_rounded, size: 20),
             label: Text(AppStrings.addDebt),
             style: FilledButton.styleFrom(
               minimumSize: const Size(double.infinity, 52),
+              backgroundColor: appColors.secondaryContainerSolid,
+              foregroundColor: colorScheme.onSecondaryContainer,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
           ),
         ],
-        const SizedBox(height: 100),
+        const SizedBox(height: 176),
       ],
     );
   }
 
-  Widget _buildTotalOverviewCard(ThemeData theme) {
+  Widget _buildTotalOverviewCard(BuildContext context, ThemeData theme) {
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
     final progress = _totalOriginal > 0
         ? (_totalPaid / _totalOriginal).clamp(0.0, 1.0)
         : 0.0;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             AppStrings.totalDebts,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            _formatCurrency(_totalBalance),
-            style: theme.textTheme.displaySmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: theme.colorScheme.onSurface,
-              height: 1.1,
-            ),
+            _formatCurrency(context, _totalBalance),
+            style: AppTypography.heroBalance(colorScheme.onSurface),
           ),
           const SizedBox(height: 6),
           Row(
@@ -269,15 +256,18 @@ class DebtsTab extends StatelessWidget {
                 AppStrings.format(AppStrings.acrossDebts, [
                   debts.length.toString(),
                 ]),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: AppTypography.numeric(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
               Text(
-                '${AppStrings.paid}: ${_formatCurrency(_totalPaid)}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: Colors.green,
-                  fontWeight: FontWeight.w600,
+                '${AppStrings.paid}: ${_formatCurrency(context, _totalPaid)}',
+                style: AppTypography.numeric(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: appColors.debtProgress,
                 ),
               ),
             ],
@@ -288,8 +278,8 @@ class DebtsTab extends StatelessWidget {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 6,
-              color: Colors.green,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
+              color: appColors.debtProgress,
+              backgroundColor: colorScheme.surfaceContainerHighest,
             ),
           ),
         ],
@@ -299,6 +289,8 @@ class DebtsTab extends StatelessWidget {
 
   void _showDebtDetailsDialog(BuildContext context, Debt debt) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
     final balance = _getDebtBalance(debt.id);
     final records = _getDebtRecords(debt.id);
     final paid = _getDebtPaid(debt.id);
@@ -317,21 +309,21 @@ class DebtsTab extends StatelessWidget {
         expand: false,
         builder: (context, scrollController) => Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            color: colorScheme.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: SafeArea(
             child: ListView(
               controller: scrollController,
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
               children: [
                 Center(
                   child: Container(
-                    width: 32,
+                    width: 34,
                     height: 4,
-                    margin: const EdgeInsets.only(bottom: 20),
+                    margin: const EdgeInsets.only(bottom: 18),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurfaceVariant.withOpacity(0.4),
+                      color: colorScheme.onSurfaceVariant.withOpacity(0.35),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -339,15 +331,15 @@ class DebtsTab extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      width: 56,
-                      height: 56,
+                      width: 52,
+                      height: 52,
                       decoration: BoxDecoration(
-                        color: debt.color.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(18),
+                        color: debt.color.withAlpha(0x24),
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                      child: Icon(debt.icon, color: debt.color, size: 28),
+                      child: Icon(debt.icon, color: debt.color, size: 26),
                     ),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -355,13 +347,14 @@ class DebtsTab extends StatelessWidget {
                           Text(
                             debt.name,
                             style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                           Text(
                             _debtTypeLabel(debt.type),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -374,27 +367,27 @@ class DebtsTab extends StatelessWidget {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.green.withOpacity(0.15),
+                          color: appColors.debtProgress.withAlpha(0x24),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           AppStrings.paidOff,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: Colors.green,
-                            fontWeight: FontWeight.bold,
+                            color: appColors.debtProgress,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: balance <= 0
-                        ? Colors.green.withOpacity(0.1)
-                        : Colors.red.withOpacity(0.1),
+                        ? appColors.debtProgress.withAlpha(0x1A)
+                        : appColors.expense.withAlpha(0x1A),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Column(
@@ -405,24 +398,27 @@ class DebtsTab extends StatelessWidget {
                         children: [
                           Text(
                             AppStrings.remaining,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                           Text(
                             '${(progress * 100).toStringAsFixed(0)}% ${AppStrings.paid}',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: Colors.green,
-                              fontWeight: FontWeight.bold,
+                            style: AppTypography.numeric(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: appColors.debtProgress,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Text(
-                        _formatCurrency(balance),
-                        style: theme.textTheme.displaySmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+                        _formatCurrency(context, balance),
+                        style: AppTypography.numeric(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -430,10 +426,9 @@ class DebtsTab extends StatelessWidget {
                         borderRadius: BorderRadius.circular(6),
                         child: LinearProgressIndicator(
                           value: progress,
-                          minHeight: 7,
-                          color: Colors.green,
-                          backgroundColor: theme.colorScheme.surface
-                              .withOpacity(0.6),
+                          minHeight: 6,
+                          color: appColors.debtProgress,
+                          backgroundColor: colorScheme.surface.withOpacity(0.6),
                         ),
                       ),
                     ],
@@ -445,19 +440,19 @@ class DebtsTab extends StatelessWidget {
                     Expanded(
                       child: _buildStatTile(
                         theme,
-                        icon: Icons.payments_outlined,
+                        icon: Symbols.payments_rounded,
                         label: AppStrings.paid,
-                        value: _formatCurrency(paid),
-                        valueColor: Colors.green,
+                        value: _formatCurrency(context, paid),
+                        valueColor: appColors.debtProgress,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: _buildStatTile(
                         theme,
-                        icon: Icons.account_balance_wallet_outlined,
+                        icon: Symbols.account_balance_wallet_rounded,
                         label: AppStrings.initial,
-                        value: _formatCurrency(debt.initialAmount),
+                        value: _formatCurrency(context, debt.initialAmount),
                       ),
                     ),
                   ],
@@ -475,7 +470,10 @@ class DebtsTab extends StatelessWidget {
                             isPayment: true,
                           );
                         },
-                        icon: const Icon(Icons.check_circle_outline, size: 18),
+                        icon: const Icon(
+                          Symbols.check_circle_rounded,
+                          size: 18,
+                        ),
                         label: Text(AppStrings.recordPayment),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
@@ -496,10 +494,11 @@ class DebtsTab extends StatelessWidget {
                             isPayment: false,
                           );
                         },
-                        icon: const Icon(Icons.add, size: 18),
+                        icon: const Icon(Symbols.add_rounded, size: 18),
                         label: Text(AppStrings.addToDebt),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(color: colorScheme.outline),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -508,92 +507,97 @@ class DebtsTab extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 22),
                 Text(
                   AppStrings.paymentHistory,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: AppTypography.sectionTitle(colorScheme.onSurface),
                 ),
                 const SizedBox(height: 10),
                 if (records.isEmpty)
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.secondaryContainer.withOpacity(
-                        0.35,
-                      ),
+                      color: colorScheme.secondaryContainer,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Center(
                       child: Text(
                         AppStrings.noPaymentsYet,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
                   )
                 else
                   ...records.map(
-                    (tx) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Material(
-                        color: theme.colorScheme.secondaryContainer.withOpacity(
-                          0.4,
+                    (tx) {
+                      final txColor =
+                          tx.isPayment ? appColors.income : appColors.expense;
+                      final dateText = AppStrings.formatFullDate(
+                        context,
+                        tx.date,
+                      );
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Material(
+                          color: colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(16),
+                          child: ListTile(
+                            leading: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: txColor.withAlpha(0x24),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                tx.isPayment
+                                    ? Symbols.arrow_downward_rounded
+                                    : Symbols.arrow_upward_rounded,
+                                color: txColor,
+                                size: 20,
+                              ),
+                            ),
+                            title: Text(
+                              _formatCurrency(
+                                context,
+                                tx.amount,
+                                forceSign: tx.isPayment ? '-' : '+',
+                              ),
+                              style: AppTypography.numeric(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: txColor,
+                              ),
+                            ),
+                            subtitle: Text(
+                              tx.note.isNotEmpty
+                                  ? '$dateText • ${tx.note}'
+                                  : dateText,
+                              style: AppTypography.numeric(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            trailing: IconButton(
+                              icon: Icon(
+                                Symbols.delete_rounded,
+                                color: colorScheme.error,
+                                size: 20,
+                              ),
+                              onPressed: () {
+                                Navigator.pop(sheetCtx);
+                                _confirmDeleteRecord(context, tx);
+                              },
+                            ),
+                          ),
                         ),
-                        borderRadius: BorderRadius.circular(16),
-                        child: ListTile(
-                          leading: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: (tx.isPayment ? Colors.green : Colors.red)
-                                  .withOpacity(0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              tx.isPayment
-                                  ? Icons.arrow_downward_rounded
-                                  : Icons.arrow_upward_rounded,
-                              color: tx.isPayment ? Colors.green : Colors.red,
-                              size: 20,
-                            ),
-                          ),
-                          title: Text(
-                            _formatCurrency(
-                              tx.amount,
-                              forceSign: tx.isPayment ? '-' : '+',
-                            ),
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: tx.isPayment ? Colors.green : Colors.red,
-                            ),
-                          ),
-                          subtitle: Text(
-                            tx.note.isNotEmpty
-                                ? '${_formatFullDate(context, tx.date)} • ${tx.note}'
-                                : _formatFullDate(context, tx.date),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          trailing: IconButton(
-                            icon: Icon(
-                              Icons.delete_outline,
-                              color: theme.colorScheme.error,
-                              size: 20,
-                            ),
-                            onPressed: () {
-                              Navigator.pop(sheetCtx);
-                              _confirmDeleteRecord(context, tx);
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 22),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
@@ -605,15 +609,15 @@ class DebtsTab extends StatelessWidget {
                         records.length,
                       );
                     },
-                    icon: const Icon(Icons.delete_outline),
+                    icon: const Icon(Symbols.delete_rounded, size: 20),
                     label: Text(AppStrings.deleteDebt),
                     style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      backgroundColor: theme.colorScheme.errorContainer,
-                      foregroundColor: theme.colorScheme.onErrorContainer,
+                      backgroundColor: colorScheme.errorContainer,
+                      foregroundColor: colorScheme.onErrorContainer,
                     ),
                   ),
                 ),
@@ -626,7 +630,7 @@ class DebtsTab extends StatelessWidget {
   }
 
   void _confirmDeleteRecord(BuildContext context, DebtTransaction tx) {
-    final theme = Theme.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -649,7 +653,8 @@ class DebtsTab extends StatelessWidget {
               );
             },
             style: FilledButton.styleFrom(
-              backgroundColor: theme.colorScheme.error,
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
             ),
             child: Text(AppStrings.delete),
           ),
@@ -664,12 +669,17 @@ class DebtsTab extends StatelessWidget {
     required bool isPayment,
   }) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
     final remaining = _getDebtBalance(debt.id);
     final amountController = TextEditingController();
     final noteController = TextEditingController();
+    final displaySymbol = AppStrings.localizedCurrencySymbol(
+      context,
+      currency,
+      currencySymbol,
+    );
     DateTime selectedDate = DateTime.now();
-    bool deductFromAccount = false;
-    Account? selectedAccount = accounts.isNotEmpty ? accounts.first : null;
 
     void fillAmount(double value) {
       final rounded = value.round();
@@ -683,77 +693,86 @@ class DebtsTab extends StatelessWidget {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (context, setModalState) => Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            color: colorScheme.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(context).viewInsets.bottom,
           ),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Center(
                   child: Container(
-                    width: 32,
+                    width: 34,
                     height: 4,
-                    margin: const EdgeInsets.only(bottom: 20),
+                    margin: const EdgeInsets.only(bottom: 18),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurfaceVariant.withOpacity(0.4),
+                      color: colorScheme.onSurfaceVariant.withOpacity(0.35),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
                 Text(
                   isPayment ? AppStrings.recordPayment : AppStrings.addToDebt,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${debt.name} • ${AppStrings.remaining}: ${_formatCurrency(remaining)}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  '${debt.name} • ${AppStrings.remaining}: ${_formatCurrency(context, remaining)}',
+                  style: AppTypography.numeric(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 Material(
-                  color: theme.colorScheme.secondaryContainer,
+                  color: appColors.secondaryContainerSolid,
                   borderRadius: BorderRadius.circular(20),
                   child: Padding(
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(18),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           AppStrings.amount,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.onSecondaryContainer,
-                            fontWeight: FontWeight.w600,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colorScheme.onSecondaryContainer
+                                .withOpacity(0.8),
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         TextField(
                           controller: amountController,
                           autofocus: true,
                           keyboardType: TextInputType.number,
-                          style: theme.textTheme.displaySmall?.copyWith(
-                            fontWeight: FontWeight.bold,
+                          style: AppTypography.numeric(
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            color: colorScheme.onSurface,
                           ),
                           decoration: InputDecoration(
                             border: InputBorder.none,
                             hintText: '0',
-                            prefixText: '$currencySymbol ',
-                            prefixStyle: theme.textTheme.displaySmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.primary,
+                            prefixText: '$displaySymbol ',
+                            prefixStyle: AppTypography.numeric(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              color: colorScheme.primary,
                             ),
                             contentPadding: EdgeInsets.zero,
                           ),
-                          inputFormatters: [ThousandsSeparatorInputFormatter()],
+                          inputFormatters: [
+                            ThousandsSeparatorInputFormatter(),
+                          ],
                         ),
                       ],
                     ),
@@ -765,11 +784,25 @@ class DebtsTab extends StatelessWidget {
                     spacing: 8,
                     children: [
                       ActionChip(
-                        label: const Text('25%'),
+                        label: Text(
+                          '25%',
+                          style: AppTypography.numeric(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
                         onPressed: () => fillAmount(remaining * 0.25),
                       ),
                       ActionChip(
-                        label: const Text('50%'),
+                        label: Text(
+                          '50%',
+                          style: AppTypography.numeric(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
                         onPressed: () => fillAmount(remaining * 0.5),
                       ),
                       ActionChip(
@@ -779,7 +812,7 @@ class DebtsTab extends StatelessWidget {
                     ],
                   ),
                 ],
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 InkWell(
                   onTap: () async {
                     final picked = await showDatePicker(
@@ -796,88 +829,66 @@ class DebtsTab extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.secondaryContainer.withOpacity(
-                        0.4,
-                      ),
+                      color: colorScheme.secondaryContainer,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       children: [
                         Icon(
-                          Icons.calendar_today,
-                          color: theme.colorScheme.primary,
+                          Symbols.calendar_today_rounded,
+                          color: colorScheme.primary,
                           size: 18,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            _formatFullDate(context, selectedDate),
-                            style: theme.textTheme.bodyMedium,
+                            AppStrings.formatFullDate(context, selectedDate),
+                            style: AppTypography.numeric(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
                           ),
                         ),
-                        const Icon(Icons.chevron_right, size: 20),
+                        Icon(
+                          Symbols.chevron_right_rounded,
+                          size: 20,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ],
                     ),
                   ),
                 ),
-                if (isPayment && accounts.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(AppStrings.deductFromAccount),
-                    value: deductFromAccount,
-                    onChanged: (v) =>
-                        setModalState(() => deductFromAccount = v),
-                  ),
-                  if (deductFromAccount)
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: accounts.map((acc) {
-                        final isSelected = selectedAccount?.id == acc.id;
-                        return FilterChip(
-                          selected: isSelected,
-                          label: Text(acc.name),
-                          avatar: Icon(acc.icon, size: 16, color: acc.color),
-                          onSelected: (s) {
-                            if (s) {
-                              setModalState(() => selectedAccount = acc);
-                            }
-                          },
-                        );
-                      }).toList(),
-                    ),
-                ],
                 const SizedBox(height: 12),
                 TextField(
                   controller: noteController,
                   decoration: InputDecoration(
-                    labelText: AppStrings.noteOptional,
+                    hintText: AppStrings.noteOptional,
                     filled: true,
-                    fillColor: theme.colorScheme.secondaryContainer.withOpacity(
-                      0.4,
-                    ),
+                    fillColor: colorScheme.secondaryContainer,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide.none,
                     ),
                     prefixIcon: Icon(
-                      Icons.note_outlined,
-                      color: theme.colorScheme.primary,
+                      Symbols.sticky_note_2_rounded,
+                      size: 20,
+                      color: colorScheme.primary,
                     ),
                   ),
                   maxLines: 2,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 22),
                 Row(
                   children: [
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => Navigator.pop(sheetCtx),
                         style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(color: colorScheme.outline),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: Text(AppStrings.cancel),
@@ -896,18 +907,15 @@ class DebtsTab extends StatelessWidget {
 
                           onAddDebtTransaction(
                             DebtTransaction(
-                              id: DateTime.now().millisecondsSinceEpoch
+                              id: DateTime.now()
+                                  .millisecondsSinceEpoch
                                   .toString(),
                               debtId: debt.id,
                               amount: amount,
                               isPayment: isPayment,
                               date: selectedDate,
                               note: noteController.text.trim(),
-                              accountId: (isPayment && deductFromAccount)
-                                  ? selectedAccount?.id
-                                  : null,
                             ),
-                            debtName: debt.name,
                           );
                           Navigator.pop(sheetCtx);
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -922,9 +930,9 @@ class DebtsTab extends StatelessWidget {
                           );
                         },
                         style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: Text(
@@ -951,10 +959,11 @@ class DebtsTab extends StatelessWidget {
     required String value,
     Color? valueColor,
   }) {
+    final colorScheme = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+        color: colorScheme.secondaryContainer,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -962,12 +971,12 @@ class DebtsTab extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 16, color: theme.colorScheme.onSurfaceVariant),
+              Icon(icon, size: 16, color: colorScheme.onSurfaceVariant),
               const SizedBox(width: 4),
               Text(
                 label,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -975,9 +984,10 @@ class DebtsTab extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: valueColor,
+            style: AppTypography.numeric(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: valueColor ?? colorScheme.onSurface,
             ),
           ),
         ],
@@ -991,15 +1001,16 @@ class DebtsTab extends StatelessWidget {
     int recordCount,
   ) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final balance = _getDebtBalance(debt.id);
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         icon: Icon(
-          Icons.warning_rounded,
-          color: theme.colorScheme.error,
-          size: 48,
+          Symbols.warning_rounded,
+          color: colorScheme.error,
+          size: 44,
         ),
         title: Text(AppStrings.deleteDebtQuestion),
         content: Column(
@@ -1018,7 +1029,7 @@ class DebtsTab extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: theme.colorScheme.errorContainer.withOpacity(0.4),
+                color: colorScheme.errorContainer.withOpacity(0.45),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
@@ -1028,16 +1039,15 @@ class DebtsTab extends StatelessWidget {
                   Expanded(
                     child: Text(
                       debt.name,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: AppTypography.cardTitle(colorScheme.onSurface),
                     ),
                   ),
                   Text(
-                    _formatCurrency(balance),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.error,
+                    _formatCurrency(context, balance),
+                    style: AppTypography.numeric(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.error,
                     ),
                   ),
                 ],
@@ -1068,7 +1078,8 @@ class DebtsTab extends StatelessWidget {
               );
             },
             style: FilledButton.styleFrom(
-              backgroundColor: theme.colorScheme.error,
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
             ),
             child: Text(AppStrings.delete),
           ),
@@ -1080,30 +1091,26 @@ class DebtsTab extends StatelessWidget {
   void _showAddDebtDialog(BuildContext context) {
     final nameController = TextEditingController();
     final balanceController = TextEditingController();
+    final displaySymbol = AppStrings.localizedCurrencySymbol(
+      context,
+      currency,
+      currencySymbol,
+    );
     DebtType selectedType = DebtType.personal;
-    IconData selectedIcon = Icons.payments;
-    Color selectedColor = Colors.teal;
+    IconData selectedIcon = Symbols.payments_rounded;
+    Color selectedColor = AppTheme.categoryTeal;
 
     const typeIcons = {
-      DebtType.personal: Icons.payments,
-      DebtType.loan: Icons.account_balance,
-      DebtType.card: Icons.credit_card,
-      DebtType.installment: Icons.receipt_long,
-      DebtType.business: Icons.business,
+      DebtType.personal: Symbols.payments_rounded,
+      DebtType.loan: Symbols.account_balance_rounded,
+      DebtType.card: Symbols.credit_card_rounded,
+      DebtType.installment: Symbols.receipt_long_rounded,
+      DebtType.business: Symbols.business_rounded,
     };
 
-    const colors = [
-      Colors.teal,
-      Colors.blue,
-      Colors.purple,
-      Colors.orange,
-      Colors.green,
-      Colors.pink,
-      Colors.red,
-      Colors.indigo,
-    ];
-
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
 
     showModalBottomSheet(
       context: context,
@@ -1112,45 +1119,44 @@ class DebtsTab extends StatelessWidget {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (context, setDialogState) => Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            color: colorScheme.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(context).viewInsets.bottom,
           ),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Center(
                   child: Container(
-                    width: 32,
+                    width: 34,
                     height: 4,
-                    margin: const EdgeInsets.only(bottom: 20),
+                    margin: const EdgeInsets.only(bottom: 18),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurfaceVariant.withOpacity(0.4),
+                      color: colorScheme.onSurfaceVariant.withOpacity(0.35),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
                 Text(
                   AppStrings.addDebt,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 TextField(
                   controller: nameController,
                   autofocus: true,
                   decoration: InputDecoration(
                     labelText: AppStrings.debtName,
                     filled: true,
-                    fillColor: theme.colorScheme.secondaryContainer.withOpacity(
-                      0.5,
-                    ),
+                    fillColor: colorScheme.secondaryContainer,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide.none,
@@ -1161,13 +1167,16 @@ class DebtsTab extends StatelessWidget {
                 TextField(
                   controller: balanceController,
                   keyboardType: TextInputType.number,
+                  style: AppTypography.numeric(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onSurface,
+                  ),
                   decoration: InputDecoration(
                     labelText: AppStrings.initialBalance,
-                    prefixText: '$currencySymbol ',
+                    prefixText: '$displaySymbol ',
                     filled: true,
-                    fillColor: theme.colorScheme.secondaryContainer.withOpacity(
-                      0.5,
-                    ),
+                    fillColor: colorScheme.secondaryContainer,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide.none,
@@ -1178,8 +1187,9 @@ class DebtsTab extends StatelessWidget {
                 const SizedBox(height: 18),
                 Text(
                   AppStrings.debtType,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -1203,15 +1213,16 @@ class DebtsTab extends StatelessWidget {
                 const SizedBox(height: 18),
                 Text(
                   AppStrings.color,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,
-                  children: colors.map((color) {
+                  children: AppTheme.debtPalette.map((color) {
                     final isSelected = selectedColor == color;
                     return InkWell(
                       onTap: () => setDialogState(() => selectedColor = color),
@@ -1224,15 +1235,15 @@ class DebtsTab extends StatelessWidget {
                           shape: BoxShape.circle,
                           border: isSelected
                               ? Border.all(
-                                  color: theme.colorScheme.primary,
+                                  color: colorScheme.onSurface,
                                   width: 3,
                                 )
                               : null,
                         ),
                         child: isSelected
-                            ? const Icon(
-                                Icons.check,
-                                color: Colors.white,
+                            ? Icon(
+                                Symbols.check_rounded,
+                                color: appColors.onColorSwatch,
                                 size: 22,
                               )
                             : null,
@@ -1240,16 +1251,17 @@ class DebtsTab extends StatelessWidget {
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 Row(
                   children: [
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => Navigator.pop(sheetCtx),
                         style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(color: colorScheme.outline),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: Text(AppStrings.cancel),
@@ -1269,7 +1281,8 @@ class DebtsTab extends StatelessWidget {
 
                           onAddDebt(
                             Debt(
-                              id: DateTime.now().millisecondsSinceEpoch
+                              id: DateTime.now()
+                                  .millisecondsSinceEpoch
                                   .toString(),
                               name: name,
                               type: selectedType,
@@ -1281,9 +1294,9 @@ class DebtsTab extends StatelessWidget {
                           Navigator.pop(sheetCtx);
                         },
                         style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: Text(AppStrings.addDebt),
@@ -1308,7 +1321,7 @@ class _DebtCard extends StatelessWidget {
   final double totalDue;
   final int paymentCount;
   final int index;
-  final String Function(double) formatCurrency;
+  final String balanceText;
   final VoidCallback onTap;
   final VoidCallback? onQuickPay;
 
@@ -1320,7 +1333,7 @@ class _DebtCard extends StatelessWidget {
     required this.totalDue,
     required this.paymentCount,
     required this.index,
-    required this.formatCurrency,
+    required this.balanceText,
     required this.onTap,
     this.onQuickPay,
   });
@@ -1328,10 +1341,12 @@ class _DebtCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
     final progress = totalDue > 0 ? (paid / totalDue).clamp(0.0, 1.0) : 1.0;
 
     return Material(
-      color: theme.colorScheme.secondaryContainer.withOpacity(0.5),
+      color: colorScheme.secondaryContainer,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1347,19 +1362,17 @@ class _DebtCard extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsetsDirectional.only(end: 8),
                       child: Icon(
-                        Icons.drag_indicator,
+                        Symbols.drag_indicator_rounded,
                         size: 20,
-                        color: theme.colorScheme.onSurfaceVariant.withOpacity(
-                          0.5,
-                        ),
+                        color: colorScheme.onSurfaceVariant.withOpacity(0.5),
                       ),
                     ),
                   ),
                   Container(
-                    width: 46,
-                    height: 46,
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
-                      color: debt.color.withOpacity(0.15),
+                      color: debt.color.withAlpha(0x24),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(debt.icon, color: debt.color, size: 22),
@@ -1371,29 +1384,36 @@ class _DebtCard extends StatelessWidget {
                       children: [
                         Text(
                           debt.name,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppTypography.cardTitle(colorScheme.onSurface),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
+                        const SizedBox(height: 2),
                         Text(
                           '$typeLabel • ${AppStrings.format(AppStrings.paymentCount, [paymentCount.toString()])}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                          style: AppTypography.numeric(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: colorScheme.onSurfaceVariant,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        formatCurrency(balance),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                        balanceText,
+                        style: AppTypography.numeric(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
                           color: balance <= 0
-                              ? Colors.green
-                              : theme.colorScheme.onSurface,
+                              ? appColors.debtProgress
+                              : colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -1401,24 +1421,32 @@ class _DebtCard extends StatelessWidget {
                         Text(
                           AppStrings.paidOff,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: Colors.green,
-                            fontWeight: FontWeight.bold,
+                            color: appColors.debtProgress,
+                            fontWeight: FontWeight.w700,
                           ),
                         )
                       else if (onQuickPay != null)
                         SizedBox(
-                          height: 30,
+                          height: 28,
                           child: FilledButton.tonal(
                             onPressed: onQuickPay,
                             style: FilledButton.styleFrom(
+                              backgroundColor:
+                                  appColors.secondaryContainerSolid,
+                              foregroundColor: colorScheme.onSecondaryContainer,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                               ),
                               visualDensity: VisualDensity.compact,
+                              shape: const StadiumBorder(),
                             ),
                             child: Text(
                               AppStrings.pay,
-                              style: const TextStyle(fontSize: 12),
+                              style: const TextStyle(
+                                fontFamily: AppTypography.textFamily,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
@@ -1432,8 +1460,8 @@ class _DebtCard extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 5,
-                  color: Colors.green,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                  color: appColors.debtProgress,
+                  backgroundColor: colorScheme.surfaceContainerHighest,
                 ),
               ),
             ],
