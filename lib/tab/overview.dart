@@ -1,362 +1,291 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:wallet/constants/app_strings.dart';
 import 'package:wallet/model.dart';
-import 'package:wallet/tab/debts.dart';
-import 'package:wallet/tab/overview.dart';
-import 'package:wallet/tab/settings.dart';
-import 'package:wallet/tab/transactions.dart';
 import 'package:wallet/theme/app_theme.dart';
 import 'package:wallet/utils/input_formatters.dart';
 
-class HomeScreen extends StatefulWidget {
+class OverviewTab extends StatelessWidget {
   final String currency;
   final String currencySymbol;
-  final DateTime? finalDate;
   final List<Transaction> transactions;
   final List<Category> categories;
-  final List<Debt> debts;
-  final List<DebtTransaction> debtTransactions;
-  final Function(Transaction) onAddTransaction;
+  final VoidCallback onNavigateToTransactions;
   final Function(String) onDeleteTransaction;
   final Function(Transaction) onUpdateTransaction;
-  final Function(Category) onAddCategory;
-  final Function(Category) onUpdateCategory;
-  final Function(String) onDeleteCategory;
-  final Function(Debt) onAddDebt;
-  final Function(String) onDeleteDebt;
-  final Function(int oldIndex, int newIndex) onReorderDebts;
-  final Function(DebtTransaction) onAddDebtTransaction;
-  final Function(String) onDeleteDebtTransaction;
-  final VoidCallback onReset;
-  final Future<String> Function() onExportData;
-  final Future<void> Function(String) onImportData;
-  final bool? biometricEnabled;
-  final Function(bool)? onBiometricChanged;
-  final Function(DateTime)? onUpdateFinalDate;
   final DateTime? debugCurrentDate;
-  final Function(DateTime)? onDebugDateChange;
 
-  const HomeScreen({
+  const OverviewTab({
     super.key,
     required this.currency,
     required this.currencySymbol,
-    this.finalDate,
     required this.transactions,
     required this.categories,
-    required this.debts,
-    required this.debtTransactions,
-    required this.onAddTransaction,
+    required this.onNavigateToTransactions,
     required this.onDeleteTransaction,
     required this.onUpdateTransaction,
-    required this.onAddCategory,
-    required this.onUpdateCategory,
-    required this.onDeleteCategory,
-    required this.onAddDebt,
-    required this.onDeleteDebt,
-    required this.onReorderDebts,
-    required this.onAddDebtTransaction,
-    required this.onDeleteDebtTransaction,
-    required this.onReset,
-    required this.onExportData,
-    required this.onImportData,
-    this.biometricEnabled,
-    this.onBiometricChanged,
-    this.onUpdateFinalDate,
     this.debugCurrentDate,
-    this.onDebugDateChange,
   });
 
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
+  DateTime get _now => debugCurrentDate ?? DateTime.now();
 
-class _HomeScreenState extends State<HomeScreen> {
-  int _navIndex = 0;
-  late PageController _pageController;
-  final GlobalKey<TransactionsTabState> _transactionsTabKey =
-      GlobalKey<TransactionsTabState>();
-  bool _isFabExtended = true;
-  double _lastScrollOffset = 0;
-  static const double _scrollThreshold = 10.0;
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController(initialPage: _navIndex);
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  void _onVerticalScroll(bool shouldExtend) {
-    if (_isFabExtended != shouldExtend) {
-      setState(() {
-        _isFabExtended = shouldExtend;
-      });
-    }
-  }
-
-  String get _currentTitle {
-    switch (_navIndex) {
-      case 0:
-        return AppStrings.overview;
-      case 1:
-        return AppStrings.debts;
-      case 2:
-        return AppStrings.transactions;
-      case 3:
-        return AppStrings.settings;
-      default:
-        return AppStrings.appName;
-    }
-  }
-
-  void _onPageChanged(int index) {
-    setState(() {
-      _navIndex = index;
-      _isFabExtended = true;
-      _lastScrollOffset = 0;
-    });
-  }
-
-  void _onNavTapped(int index) {
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeInOut,
+  Category _getCategoryById(String categoryId) {
+    return categories.firstWhere(
+      (c) => c.id == categoryId,
+      orElse: () => Category(
+        id: 'unknown',
+        name: AppStrings.unknownCategory,
+        icon: Symbols.help_rounded,
+        color: AppTheme.categoryGrey,
+        isExpense: true,
+      ),
     );
   }
 
-  Widget _wrapScrollListener(Widget child) {
-    return NotificationListener<ScrollNotification>(
-      onNotification: (notification) {
-        if (notification is ScrollUpdateNotification &&
-            notification.metrics.axis == Axis.vertical) {
-          final currentOffset = notification.metrics.pixels;
-          if (currentOffset <= 10) {
-            _onVerticalScroll(true);
-            _lastScrollOffset = currentOffset;
-            return false;
-          }
-          final delta = currentOffset - _lastScrollOffset;
-          if (delta.abs() > _scrollThreshold) {
-            final shouldExtend = delta < 0;
-            if (!shouldExtend && currentOffset <= 30) {
-              return false;
-            }
-            _onVerticalScroll(shouldExtend);
-            _lastScrollOffset = currentOffset;
-          }
-        }
-        return false;
-      },
-      child: child,
+  bool _isTransferTransaction(Transaction transaction) {
+    if (transaction.isLegacyTransfer) return true;
+    final cat =
+        categories.where((c) => c.id == transaction.categoryId).firstOrNull;
+    return cat != null && cat.name.trim().toLowerCase() == 'transfer';
+  }
+
+  List<Transaction> get _visibleTransactions =>
+      transactions.where((t) => !_isTransferTransaction(t)).toList();
+
+  List<Transaction> get _currentMonthTransactions {
+    final now = _now;
+    return _visibleTransactions
+        .where((t) => t.date.year == now.year && t.date.month == now.month)
+        .toList();
+  }
+
+  double get _monthIncome => _currentMonthTransactions
+      .where((t) => t.isIncome)
+      .fold(0.0, (sum, t) => sum + t.amount);
+
+  double get _monthSpent => _currentMonthTransactions
+      .where((t) => !t.isIncome)
+      .fold(0.0, (sum, t) => sum + t.amount);
+
+  double get _currentBalance => _monthIncome - _monthSpent;
+
+  String _formatCurrency(
+    BuildContext context,
+    double amount, {
+    String? forceSign,
+  }) {
+    return AppStrings.formatCurrency(
+      context,
+      amount,
+      currency,
+      currencySymbol,
+      forceSign: forceSign,
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    AppStrings.init(context);
+  IconData _chevronIcon(BuildContext context) {
+    return Directionality.of(context) == TextDirection.rtl
+        ? Symbols.chevron_left_rounded
+        : Symbols.chevron_right_rounded;
+  }
+
+  void _showTransactionOptionsDialog(
+    BuildContext context,
+    Transaction transaction,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => Container(
+        decoration: BoxDecoration(
+          color: colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 34,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  decoration: BoxDecoration(
+                    color: colorScheme.onSurfaceVariant.withOpacity(0.35),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: Icon(
+                    Symbols.edit_rounded,
+                    color: colorScheme.primary,
+                  ),
+                  title: Text(AppStrings.editTransaction),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showEditTransactionDialog(context, transaction);
+                  },
+                ),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: Icon(
+                    Symbols.delete_rounded,
+                    color: colorScheme.error,
+                  ),
+                  title: Text(
+                    AppStrings.deleteTransaction,
+                    style: TextStyle(color: colorScheme.error),
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showDeleteConfirmationDialog(context, transaction);
+                  },
+                ),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: const Icon(Symbols.close_rounded),
+                  title: Text(AppStrings.cancel),
+                  onTap: () => Navigator.pop(sheetCtx),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showDeleteConfirmationDialog(
+    BuildContext context,
+    Transaction transaction,
+  ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final appColors = AppColors.of(context);
+    final category = _getCategoryById(transaction.categoryId);
 
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
-      body: NestedScrollView(
-        headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
-          return [
-            SliverAppBar(
-              expandedHeight: 84.0,
-              toolbarHeight: 54.0,
-              floating: false,
-              pinned: true,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              backgroundColor: colorScheme.surface,
-              foregroundColor: colorScheme.onSurface,
-              surfaceTintColor: Colors.transparent,
-              actions: _navIndex == 2
-                  ? [
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 12),
-                        child: IconButton.filledTonal(
-                          onPressed: () => _transactionsTabKey.currentState
-                              ?.openPdfExportSheet(),
-                          tooltip: AppStrings.exportPdf,
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            fixedSize: const Size(48, 48),
-                            backgroundColor: appColors.secondaryContainerSolid,
-                            foregroundColor: colorScheme.onSecondaryContainer,
-                          ),
-                          icon: const Icon(
-                            Symbols.picture_as_pdf_rounded,
-                            size: 22,
-                          ),
-                        ),
-                      ),
-                    ]
-                  : null,
-              flexibleSpace: LayoutBuilder(
-                builder: (context, constraints) {
-                  final topPadding = MediaQuery.of(context).padding.top;
-                  const minHeight = 54.0;
-                  const maxHeight = 84.0;
-                  final current = constraints.biggest.height - topPadding;
-                  final t = ((maxHeight - current) / (maxHeight - minHeight))
-                      .clamp(0.0, 1.0);
-                  final titleSize = lerpDouble(28.0, 20.0, t)!;
-                  final bottomPad = lerpDouble(14.0, 12.0, t)!;
-                  final showDivider = t > 0.7 || innerBoxIsScrolled;
-
-                  return Container(
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      border: Border(
-                        bottom: BorderSide(
-                          color: showDivider
-                              ? appColors.headerCollapsedBorder
-                              : Colors.transparent,
-                          width: 1,
-                        ),
-                      ),
-                    ),
-                    padding: EdgeInsetsDirectional.only(
-                      top: topPadding,
-                      start: 20,
-                      end: _navIndex == 2 ? 72 : 20,
-                      bottom: bottomPad,
-                    ),
-                    alignment: AlignmentDirectional.bottomStart,
-                    child: Text(
-                      _currentTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTypography.textFamily,
-                        fontSize: titleSize,
-                        fontWeight: FontWeight.w800,
-                        height: 1.15,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ];
-        },
-        body: PageView(
-          controller: _pageController,
-          onPageChanged: _onPageChanged,
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(AppStrings.deleteTransaction),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _wrapScrollListener(
-              OverviewTab(
-                currency: widget.currency,
-                currencySymbol: widget.currencySymbol,
-                transactions: widget.transactions,
-                categories: widget.categories,
-                onNavigateToTransactions: () => _onNavTapped(2),
-                onDeleteTransaction: widget.onDeleteTransaction,
-                onUpdateTransaction: widget.onUpdateTransaction,
-                debugCurrentDate: widget.debugCurrentDate,
+            Text(AppStrings.deleteTransactionConfirm),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colorScheme.secondaryContainer,
+                borderRadius: BorderRadius.circular(14),
               ),
-            ),
-            _wrapScrollListener(
-              DebtsTab(
-                currency: widget.currency,
-                currencySymbol: widget.currencySymbol,
-                debtTransactions: widget.debtTransactions,
-                debts: widget.debts,
-                onAddDebt: widget.onAddDebt,
-                onDeleteDebt: widget.onDeleteDebt,
-                onReorderDebts: widget.onReorderDebts,
-                onAddDebtTransaction: widget.onAddDebtTransaction,
-                onDeleteDebtTransaction: widget.onDeleteDebtTransaction,
-              ),
-            ),
-            _wrapScrollListener(
-              TransactionsTab(
-                key: _transactionsTabKey,
-                currency: widget.currency,
-                currencySymbol: widget.currencySymbol,
-                transactions: widget.transactions,
-                categories: widget.categories,
-                onDeleteTransaction: widget.onDeleteTransaction,
-                onUpdateTransaction: widget.onUpdateTransaction,
-                onAddTransactionPressed: () =>
-                    _showAddTransactionDialog(context),
-              ),
-            ),
-            _wrapScrollListener(
-              SettingsTab(
-                onExportData: widget.onExportData,
-                onImportData: (jsonData) async =>
-                    await widget.onImportData(jsonData),
-                onReset: widget.onReset,
-                biometricEnabled: widget.biometricEnabled,
-                onBiometricChanged: widget.onBiometricChanged,
-                categories: widget.categories,
-                onAddCategory: widget.onAddCategory,
-                onUpdateCategory: widget.onUpdateCategory,
-                onDeleteCategory: widget.onDeleteCategory,
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: category.color.withAlpha(0x24),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(category.icon, color: category.color, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          category.name,
+                          style: AppTypography.cardTitle(colorScheme.onSurface),
+                        ),
+                        Text(
+                          AppStrings.formatFullDate(context, transaction.date),
+                          style: AppTypography.numeric(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    _formatCurrency(context, transaction.amount),
+                    style: AppTypography.numeric(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: transaction.isIncome
+                          ? appColors.income
+                          : appColors.expense,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddTransactionDialog(context),
-        backgroundColor: colorScheme.primaryContainer,
-        foregroundColor: colorScheme.onPrimaryContainer,
-        elevation: 3,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        icon: const Icon(Symbols.add_rounded, size: 22),
-        label: Text(
-          AppStrings.addTransaction,
-          style: const TextStyle(
-            fontFamily: AppTypography.textFamily,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: Text(AppStrings.cancel),
           ),
-        ),
-        isExtended: _isFabExtended,
-      ),
-      extendBody: true,
-      bottomNavigationBar: CustomFloatingNavBar(
-        currentIndex: _navIndex,
-        onTap: _onNavTapped,
+          FilledButton(
+            onPressed: () {
+              onDeleteTransaction(transaction.id);
+              Navigator.pop(dialogCtx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(AppStrings.transactionDeleted),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+            ),
+            child: Text(AppStrings.delete),
+          ),
+        ],
       ),
     );
   }
 
-  void _showAddTransactionDialog(BuildContext context) {
-    final availableCategories = widget.categories
+  void _showEditTransactionDialog(
+    BuildContext context,
+    Transaction transaction,
+  ) {
+    final availableCategories = categories
         .where((c) => c.name.trim().toLowerCase() != 'transfer')
         .toList();
     if (availableCategories.isEmpty) return;
 
-    final amountController = TextEditingController();
-    final noteController = TextEditingController();
+    final amountController = TextEditingController(
+      text: NumberFormat('#,##0', 'en_US').format(transaction.amount),
+    );
+    final noteController = TextEditingController(text: transaction.note);
     final displaySymbol = AppStrings.localizedCurrencySymbol(
       context,
-      widget.currency,
-      widget.currencySymbol,
+      currency,
+      currencySymbol,
     );
     final messenger = ScaffoldMessenger.of(context);
 
-    bool isIncome = false;
-    Category selectedCategory = availableCategories.firstWhere(
-      (c) => c.isExpense,
-      orElse: () => availableCategories.first,
-    );
-
+    bool isIncome = transaction.isIncome;
+    Category selectedCategory = _getCategoryById(transaction.categoryId);
+    DateTime selectedDate = transaction.date;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final appColors = AppColors.of(context);
@@ -403,7 +332,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   Text(
-                    AppStrings.addTransaction,
+                    AppStrings.editTransaction,
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -466,7 +395,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 6),
                           TextField(
                             controller: amountController,
-                            autofocus: true,
                             keyboardType: TextInputType.number,
                             style: AppTypography.numeric(
                               fontSize: 30,
@@ -476,12 +404,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             decoration: InputDecoration(
                               border: InputBorder.none,
                               hintText: '0',
-                              hintStyle: AppTypography.numeric(
-                                fontSize: 30,
-                                fontWeight: FontWeight.w800,
-                                color: colorScheme.onSurfaceVariant
-                                    .withOpacity(0.35),
-                              ),
                               prefixText: '$displaySymbol ',
                               prefixStyle: AppTypography.numeric(
                                 fontSize: 24,
@@ -510,44 +432,82 @@ class _HomeScreenState extends State<HomeScreen> {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: filteredCats.map((category) {
-                      final isSelected = selectedCategory.id == category.id;
+                    children: filteredCats.map((cat) {
+                      final selected = selectedCategory.id == cat.id;
                       return FilterChip(
-                        selected: isSelected,
+                        selected: selected,
                         showCheckmark: false,
                         label: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              category.icon,
-                              size: 16,
-                              color: category.color,
-                            ),
+                            Icon(cat.icon, size: 16, color: cat.color),
                             const SizedBox(width: 6),
-                            Text(category.name),
+                            Text(cat.name),
                           ],
                         ),
-                        onSelected: (selected) {
-                          if (selected) {
-                            setDialogState(() => selectedCategory = category);
-                          }
-                        },
                         backgroundColor: Colors.transparent,
                         selectedColor: appColors.secondaryContainerSolid,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        side: isSelected
+                        side: selected
                             ? BorderSide.none
                             : BorderSide(color: colorScheme.outlineVariant),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 7,
-                        ),
+                        onSelected: (s) {
+                          if (s) {
+                            setDialogState(() => selectedCategory = cat);
+                          }
+                        },
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: selectedDate,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => selectedDate = picked);
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: colorScheme.secondaryContainer,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Symbols.calendar_today_rounded,
+                            color: colorScheme.primary,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              AppStrings.formatFullDate(context, selectedDate),
+                              style: AppTypography.numeric(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            _chevronIcon(context),
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: noteController,
                     decoration: InputDecoration(
@@ -564,6 +524,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: colorScheme.primary,
                       ),
                     ),
+                    maxLines: 2,
                   ),
                   const SizedBox(height: 22),
                   Row(
@@ -589,27 +550,23 @@ class _HomeScreenState extends State<HomeScreen> {
                             final clean = ThousandsSeparatorInputFormatter
                                 .normalizeDigits(amountController.text);
                             if (clean.isEmpty) return;
+                            final amount = double.tryParse(clean);
+                            if (amount == null || amount <= 0) return;
 
-                            final amount = double.tryParse(clean) ?? 0;
-                            if (amount <= 0) return;
-
-                            widget.onAddTransaction(
+                            onUpdateTransaction(
                               Transaction(
-                                id: DateTime.now()
-                                    .millisecondsSinceEpoch
-                                    .toString(),
+                                id: transaction.id,
                                 amount: amount,
                                 isIncome: isIncome,
-                                date: DateTime.now(),
+                                date: selectedDate,
                                 categoryId: selectedCategory.id,
                                 note: noteController.text.trim(),
                               ),
                             );
-
                             Navigator.pop(sheetCtx);
                             messenger.showSnackBar(
                               SnackBar(
-                                content: Text(AppStrings.transactionAdded),
+                                content: Text(AppStrings.transactionUpdated),
                                 duration: const Duration(seconds: 2),
                               ),
                             );
@@ -620,7 +577,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: Text(AppStrings.addTransaction),
+                          child: Text(AppStrings.saveChanges),
                         ),
                       ),
                     ],
@@ -633,140 +590,323 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-}
-
-class _NavItem extends StatelessWidget {
-  final IconData icon;
-  final String semanticLabel;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _NavItem({
-    required this.icon,
-    required this.semanticLabel,
-    required this.isSelected,
-    required this.onTap,
-  });
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    AppStrings.init(context);
+    final theme = Theme.of(context);
+    final sortedTransactions = _visibleTransactions.toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final latestTransactions = sortedTransactions.take(5).toList();
+    final bottomClearance = 176.0 + MediaQuery.of(context).padding.bottom;
 
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: isSelected,
-        label: semanticLabel,
-        child: GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeInOut,
-            height: 44,
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? colorScheme.primaryContainer.withAlpha(0xB8)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(30),
-            ),
-            alignment: Alignment.center,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              transitionBuilder: (child, animation) =>
-                  ScaleTransition(scale: animation, child: child),
-              child: Icon(
-                icon,
-                key: ValueKey(isSelected),
-                fill: isSelected ? 1 : 0,
-                weight: isSelected ? 500 : 450,
-                grade: 0,
-                opticalSize: 24,
-                size: 22,
-                color: isSelected
-                    ? colorScheme.onPrimaryContainer
-                    : colorScheme.onSurfaceVariant,
-              ),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      children: [
+        _buildBalanceHeader(theme, context),
+        const SizedBox(height: 10),
+        _buildMonthQuickStats(theme, context),
+        const SizedBox(height: 22),
+        _buildSectionHeader(
+          theme,
+          AppStrings.transactions,
+          AppStrings.viewAll,
+          onNavigateToTransactions,
+        ),
+        const SizedBox(height: 8),
+        _buildTransactionsList(theme, context, latestTransactions),
+        SizedBox(height: bottomClearance),
+      ],
+    );
+  }
+
+  Widget _buildBalanceHeader(ThemeData theme, BuildContext context) {
+    final colorScheme = theme.colorScheme;
+    final progress = _monthIncome > 0
+        ? (_currentBalance / _monthIncome).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            AppStrings.currentBalance,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            _formatCurrency(context, _currentBalance),
+            style: AppTypography.heroBalance(colorScheme.onSurface),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            AppStrings.format(AppStrings.ofBudget, [
+              _formatCurrency(context, _monthIncome),
+            ]),
+            style: AppTypography.numeric(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              color: colorScheme.primary,
+              backgroundColor: colorScheme.surfaceContainerHighest,
+            ),
+          ),
+        ],
       ),
     );
   }
-}
 
-class CustomFloatingNavBar extends StatelessWidget {
-  final int currentIndex;
-  final Function(int) onTap;
-
-  const CustomFloatingNavBar({
-    super.key,
-    required this.currentIndex,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildMonthQuickStats(ThemeData theme, BuildContext context) {
+    final colorScheme = theme.colorScheme;
     final appColors = AppColors.of(context);
 
-    return SafeArea(
-      top: false,
-      child: Container(
-        margin: const EdgeInsets.only(left: 20, right: 20, bottom: 18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(40),
-          boxShadow: [
-            BoxShadow(
-              color: appColors.navBarShadow,
-              blurRadius: 20,
-              offset: const Offset(0, 6),
+    Widget tile(String label, double val, IconData icon, Color color) {
+      return Expanded(
+        child: Material(
+          color: colorScheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: color.withAlpha(0x24),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: color, size: 19),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _formatCurrency(context, val),
+                        style: AppTypography.numeric(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: color,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(40),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: appColors.navBarBackground,
-                borderRadius: BorderRadius.circular(40),
-                border: Border.all(color: appColors.navBarBorder, width: 1),
-              ),
-              child: Row(
-                children: [
-                  _NavItem(
-                    icon: Symbols.home_rounded,
-                    semanticLabel: AppStrings.overview,
-                    isSelected: currentIndex == 0,
-                    onTap: () => onTap(0),
-                  ),
-                  const SizedBox(width: 4),
-                  _NavItem(
-                    icon: Symbols.credit_score_rounded,
-                    semanticLabel: AppStrings.debts,
-                    isSelected: currentIndex == 1,
-                    onTap: () => onTap(1),
-                  ),
-                  const SizedBox(width: 4),
-                  _NavItem(
-                    icon: Symbols.receipt_long_rounded,
-                    semanticLabel: AppStrings.transactions,
-                    isSelected: currentIndex == 2,
-                    onTap: () => onTap(2),
-                  ),
-                  const SizedBox(width: 4),
-                  _NavItem(
-                    icon: Symbols.settings_rounded,
-                    semanticLabel: AppStrings.settings,
-                    isSelected: currentIndex == 3,
-                    onTap: () => onTap(3),
-                  ),
-                ],
+      );
+    }
+
+    return Row(
+      children: [
+        tile(
+          AppStrings.thisMonthSpent,
+          _monthSpent,
+          Symbols.trending_down_rounded,
+          appColors.expense,
+        ),
+        const SizedBox(width: 8),
+        tile(
+          AppStrings.thisMonthIncome,
+          _monthIncome,
+          Symbols.trending_up_rounded,
+          appColors.income,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionHeader(
+    ThemeData theme,
+    String title,
+    String actionLabel,
+    VoidCallback onAction,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            title,
+            style: AppTypography.sectionTitle(theme.colorScheme.onSurface),
+          ),
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            ),
+            child: Text(
+              actionLabel,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTransactionsList(
+    ThemeData theme,
+    BuildContext context,
+    List<Transaction> latestTransactions,
+  ) {
+    final colorScheme = theme.colorScheme;
+    final appColors = AppColors.of(context);
+
+    if (latestTransactions.isEmpty) {
+      return _buildEmptyState(
+        theme,
+        Symbols.receipt_long_rounded,
+        AppStrings.noTransactionsInPeriod,
+      );
+    }
+
+    return Column(
+      children: latestTransactions.map((transaction) {
+        final category = _getCategoryById(transaction.categoryId);
+        final dateText = AppStrings.formatShortDate(context, transaction.date);
+        final noteText = transaction.note.trim();
+        final subtitleText =
+            noteText.isNotEmpty ? '$dateText • $noteText' : dateText;
+
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _showTransactionOptionsDialog(context, transaction),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: category.color.withAlpha(0x24),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(
+                        category.icon,
+                        color: category.color,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            category.name,
+                            style: AppTypography.cardTitle(
+                              colorScheme.onSurface,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitleText,
+                            style: AppTypography.numeric(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      _formatCurrency(
+                        context,
+                        transaction.amount,
+                        forceSign: transaction.isIncome ? '+' : '-',
+                      ),
+                      style: AppTypography.numeric(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: transaction.isIncome
+                            ? appColors.income
+                            : appColors.expense,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildEmptyState(ThemeData theme, IconData icon, String label) {
+    final colorScheme = theme.colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        child: Column(
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: colorScheme.secondaryContainer,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Icon(
+                icon,
+                size: 30,
+                color: colorScheme.onSecondaryContainer,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ),
     );
