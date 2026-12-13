@@ -16,80 +16,48 @@ class AppLocalizations {
     'en': {
       'appName': 'Nabih Wallet',
 
-      // Common / Accounts helpers
-      'savingsAccountInfo':
-          'Savings accounts start at 0. Fund them via transfers.',
-      'insufficientBalance': 'Insufficient Balance',
-      'overdraftWarning':
-          '{} only has {} available, but you\'re trying to use {}.',
-      'accountNameHint': 'e.g., My Wallet',
-      'deleteAccountNameConfirm': 'Are you sure you want to delete "{}"?',
-      'editAccount': 'Edit Account',
-      'accountUpdated': 'Account updated',
-
-      // Transactions & Analytics & PDF
+      // Transactions, Analytics & PDF
       'transactions': 'Transactions',
       'noTransactionsInPeriod': 'No transactions in this period',
-      'noTransactionsInMonth': 'No transactions in {}',
+      'noTransactionsHint':
+          'Tap the + button below to record your first transaction',
       'noExpensesInPeriod': 'No expenses in this period',
       'unknownCategory': 'Unknown Category',
-      'thisMonth': 'This Month',
+      'week': 'Week',
+      'month': 'Month',
       'allTime': 'All Time',
+      'today': 'Today',
+      'yesterday': 'Yesterday',
       'spent': 'Spent',
       'expenses': 'Expenses',
-      'totalSpent': 'Total Spent',
-      'totalIncome': 'Total Income',
-      'totalRemaining': 'Total Remaining',
-      'remainingFor': 'Remaining for {}',
-      'monthsHistory': 'Months History',
+      'weeklyTrend': 'Weekly Trend',
       'topCategories': 'Top Categories',
+      'viewAllCount': 'View All ({})',
+      'showLess': 'Show Less',
       'editTransaction': 'Edit Transaction',
       'deleteTransaction': 'Delete Transaction',
       'deleteTransactionConfirm':
           'Are you sure you want to delete this transaction?',
       'transactionDeleted': 'Transaction deleted',
       'transactionUpdated': 'Transaction updated',
+      'transactionAdded': 'Transaction added successfully',
       'amount': 'Amount',
-      'account': 'Account',
-      'fromAccount': 'From Account',
-      'toAccount': 'To Account',
       'category': 'Category',
       'date': 'Date',
       'noteOptional': 'Note (optional)',
       'saveChanges': 'Save Changes',
-      'transfer': 'Transfer',
-      'totalCount': '{} total',
       'exportPdf': 'Export PDF',
-      'exportReportFor': 'Export {} Report',
-      'allMonthsReport': 'All Months Report',
+      'exportExpenseReport': 'Export Expense Report',
+      'exportScope': 'Report Scope',
+      'selectedMonth': 'Selected Month',
+      'allMonths': 'All Months',
+      'selectMonth': 'Select Month',
       'sharePdf': 'Share PDF',
       'savePdf': 'Save PDF',
       'pdfExportedSuccess': 'PDF report ready to share',
       'pdfSavedSuccess': 'PDF report saved successfully',
       'pdfExportFailed': 'Failed to export PDF: {}',
       'noExpensesToExport': 'No transactions available to export',
-
-      // Accounts
-      'accounts': 'Accounts',
-      'noAccountsYet': 'No accounts yet',
-      'addFirstAccount': 'Add your first account to start tracking',
-      'totalNetWorth': 'Total Net Worth',
-      'addAccount': 'Add Account',
-      'deleteAccount': 'Delete Account',
-      'deleteAccountQuestion': 'Delete Account?',
-      'deleteAccountConfirm': 'Are you sure you want to delete this account?',
-      'deleteAccountWithTransactionsWarning':
-          'This account has {} transaction{}. Deleting this account will also delete all associated transactions.',
-      'mustHaveOneAccount': 'You must have at least one account',
-      'accountDeleted': 'Account deleted',
-      'accountAndTransactionsDeleted': 'Account and {} transaction{} deleted',
-      'accountName': 'Account Name',
-      'initialBalance': 'Initial Balance',
-      'accountType': 'Account Type',
-      'currentBalance': 'Current Balance',
-      'initial': 'Initial',
-      'netChange': 'Net Change',
-      'actionCannotBeUndone': 'This action cannot be undone.',
 
       // Debts
       'debts': 'Debts',
@@ -106,6 +74,8 @@ class AppLocalizations {
       'debtDeleted': 'Debt deleted',
       'debtAndPaymentsDeleted': 'Debt and {} record(s) deleted',
       'debtName': 'Debt Name',
+      'initialBalance': 'Initial Amount',
+      'initial': 'Initial',
       'debtType': 'Debt Type',
       'paid': 'Paid',
       'paymentCount': '{} Record(s)',
@@ -121,9 +91,7 @@ class AppLocalizations {
       'deletePayment': 'Delete Record?',
       'deletePaymentConfirm': 'Are you sure you want to delete this record?',
       'paymentDeleted': 'Record deleted',
-      'deductFromAccount': 'Deduct from account',
       'fullAmount': 'Full',
-      'debtPaymentNote': 'Debt payment: {}',
       'debtTypePersonal': 'Personal',
       'debtTypeLoan': 'Loan',
       'debtTypeCard': 'Card',
@@ -132,6 +100,9 @@ class AppLocalizations {
 
       // Overview
       'overview': 'Overview',
+      'currentBalance': 'Current Balance',
+      'thisMonthSpent': 'This Month Spent',
+      'thisMonthIncome': 'This Month Income',
       'viewAll': 'View All',
       'ofBudget': 'of {} budget',
       'todaysBudgetRemaining': 'Today\'s Budget Remaining',
@@ -141,22 +112,18 @@ class AppLocalizations {
       'todaysIncome': 'Today\'s Income',
       'todaysSpending': 'Today\'s Spending',
       'remainingBudget': 'Remaining Budget',
-      'setBudgetHint':
-          'Set an initial balance in Accounts to track your daily budget',
+      'setBudgetHint': 'Add an income transaction to track your daily budget',
       'howItWorks': 'How it works',
       'budgetExplanationText':
           'Your base daily allowance is calculated from your remaining balance divided by days left.\n\n'
           'When you spend less than your allowance, the savings roll over to the next day as a bonus.\n\n'
           'If you overspend, your rollover resets to zero, but your base allowance adjusts automatically based on your new balance.\n\n'
-          'Today\'s income immediately increases your available budget for today.\n\n'
-          'Transfers between accounts don\'t affect your budget.',
+          'Today\'s income immediately increases your available budget for today.',
       'ended': 'Ended',
 
       // Home & Navigation
       'settings': 'Settings',
       'addTransaction': 'Add Transaction',
-      'transferToAccount': 'Transfer to {}',
-      'transferFromAccount': 'Transfer from {}',
 
       // Security & PIN
       'security': 'Security',
@@ -241,6 +208,8 @@ class AppLocalizations {
       'update': 'Update',
       'edit': 'Edit',
       'delete': 'Delete',
+      'saveToDevice': 'Save File',
+      'share': 'Share',
 
       // Data Management
       'dataManagement': 'Data Management',
@@ -262,7 +231,7 @@ class AppLocalizations {
       // Danger Zone
       'dangerZone': 'Danger Zone',
       'resetAllData': 'Reset All Data',
-      'deleteAllTransactions': 'Delete all transactions, accounts, and debts',
+      'deleteAllTransactions': 'Delete all transactions and debts',
       'resetDataQuestion': 'Reset All Data?',
       'resetWarning':
           'Are you sure you want to delete all data? This action cannot be undone.\n\nConsider exporting your data first as a backup.',
@@ -293,78 +262,46 @@ class AppLocalizations {
     'ar': {
       'appName': 'Nabih Wallet',
 
-      // Common / Accounts helpers
-      'savingsAccountInfo':
-          'حسابات الادخار تبدأ من 0 ويمكن تمويلها عبر التحويلات.',
-      'insufficientBalance': 'الرصيد غير كافٍ',
-      'overdraftWarning': 'حساب {} يحتوي على {} فقط، بينما تحاول استخدام {}.',
-      'accountNameHint': 'مثال: محفظتي',
-      'deleteAccountNameConfirm': 'هل أنت متأكد من حذف "{}"؟',
-      'editAccount': 'تعديل الحساب',
-      'accountUpdated': 'تم تحديث الحساب',
-
-      // Transactions & Analytics & PDF
+      // Transactions, Analytics & PDF
       'transactions': 'المعاملات',
       'noTransactionsInPeriod': 'لا توجد معاملات في هذه الفترة',
-      'noTransactionsInMonth': 'لا توجد معاملات في {}',
+      'noTransactionsHint': 'اضغط على زر + بالأسفل لتسجيل أول معاملة',
       'noExpensesInPeriod': 'لا توجد مصروفات في هذه الفترة',
       'unknownCategory': 'فئة غير معروفة',
-      'thisMonth': 'هذا الشهر',
+      'week': 'أسبوع',
+      'month': 'شهر',
       'allTime': 'الكل',
+      'today': 'اليوم',
+      'yesterday': 'أمس',
       'spent': 'المصروف',
       'expenses': 'المصروفات',
-      'totalSpent': 'إجمالي المصروف',
-      'totalIncome': 'إجمالي الدخل',
-      'totalRemaining': 'إجمالي المتبقي',
-      'remainingFor': 'المتبقي لشهر {}',
-      'monthsHistory': 'سجل الشهور',
+      'weeklyTrend': 'الاتجاه الأسبوعي',
       'topCategories': 'أعلى الفئات',
+      'viewAllCount': 'عرض الكل ({})',
+      'showLess': 'عرض أقل',
       'editTransaction': 'تعديل المعاملة',
       'deleteTransaction': 'حذف المعاملة',
       'deleteTransactionConfirm': 'هل أنت متأكد من حذف هذه المعاملة؟',
       'transactionDeleted': 'تم حذف المعاملة',
       'transactionUpdated': 'تم تحديث المعاملة',
+      'transactionAdded': 'تمت إضافة المعاملة بنجاح',
       'amount': 'المبلغ',
-      'account': 'الحساب',
-      'fromAccount': 'من حساب',
-      'toAccount': 'إلى حساب',
       'category': 'الفئة',
       'date': 'التاريخ',
       'noteOptional': 'ملاحظة (اختياري)',
       'saveChanges': 'حفظ التغييرات',
-      'transfer': 'تحويل',
-      'totalCount': 'الإجمالي {}',
       'exportPdf': 'تصدير PDF',
-      'exportReportFor': 'تصدير تقرير {}',
-      'allMonthsReport': 'تقرير جميع الشهور',
+      'exportExpenseReport': 'تصدير تقرير المصروفات',
+      'exportScope': 'نطاق التقرير',
+      'selectedMonth': 'شهر محدد',
+      'allMonths': 'جميع الشهور',
+      'selectMonth': 'اختر الشهر',
       'sharePdf': 'مشاركة PDF',
       'savePdf': 'حفظ PDF',
       'pdfExportedSuccess': 'تم تجهيز تقرير PDF للمشاركة',
       'pdfSavedSuccess': 'تم حفظ تقرير PDF بنجاح',
       'pdfExportFailed': 'فشل تصدير ملف PDF: {}',
       'noExpensesToExport': 'لا توجد معاملات متاحة للتصدير',
-
-      // Accounts
-      'accounts': 'الحسابات',
-      'noAccountsYet': 'لا توجد حسابات بعد',
-      'addFirstAccount': 'أضف حسابك الأول للبدء في التتبع',
-      'totalNetWorth': 'إجمالي الرصيد الصافي',
-      'addAccount': 'إضافة حساب',
-      'deleteAccount': 'حذف الحساب',
-      'deleteAccountQuestion': 'حذف الحساب؟',
-      'deleteAccountConfirm': 'هل أنت متأكد من حذف هذا الحساب؟',
-      'deleteAccountWithTransactionsWarning':
-          'يحتوي هذا الحساب على {} معاملة. حذف هذا الحساب سيحذف جميع المعاملات المرتبطة به أيضاً.',
-      'mustHaveOneAccount': 'يجب أن يكون لديك حساب واحد على الأقل',
-      'accountDeleted': 'تم حذف الحساب',
-      'accountAndTransactionsDeleted': 'تم حذف الحساب و {} معاملة',
-      'accountName': 'اسم الحساب',
-      'initialBalance': 'الرصيد الابتدائي',
-      'accountType': 'نوع الحساب',
-      'currentBalance': 'الرصيد الحالي',
-      'initial': 'الابتدائي',
-      'netChange': 'صافي التغيير',
-      'actionCannotBeUndone': 'لا يمكن التراجع عن هذا الإجراء.',
 
       // Debts
       'debts': 'الديون',
@@ -381,6 +318,8 @@ class AppLocalizations {
       'debtDeleted': 'تم حذف الدين',
       'debtAndPaymentsDeleted': 'تم حذف الدين و {} سجل',
       'debtName': 'اسم الدين',
+      'initialBalance': 'المبلغ الابتدائي',
+      'initial': 'الابتدائي',
       'debtType': 'نوع الدين',
       'paid': 'المدفوع',
       'paymentCount': '{} دفعة',
@@ -396,9 +335,7 @@ class AppLocalizations {
       'deletePayment': 'حذف السجل؟',
       'deletePaymentConfirm': 'هل أنت متأكد من حذف هذا السجل؟',
       'paymentDeleted': 'تم حذف السجل',
-      'deductFromAccount': 'خصم الدفعة من حساب',
       'fullAmount': 'كامل المتبقي',
-      'debtPaymentNote': 'سداد دين: {}',
       'debtTypePersonal': 'شخصي',
       'debtTypeLoan': 'قرض',
       'debtTypeCard': 'بطاقة ائتمان',
@@ -407,6 +344,9 @@ class AppLocalizations {
 
       // Overview
       'overview': 'نظرة عامة',
+      'currentBalance': 'الرصيد الحالي',
+      'thisMonthSpent': 'مصروف الشهر',
+      'thisMonthIncome': 'دخل الشهر',
       'viewAll': 'عرض الكل',
       'ofBudget': 'من ميزانية {}',
       'todaysBudgetRemaining': 'المتبقي من ميزانية اليوم',
@@ -416,22 +356,18 @@ class AppLocalizations {
       'todaysIncome': 'دخل اليوم',
       'todaysSpending': 'مصروفات اليوم',
       'remainingBudget': 'الميزانية المتبقية',
-      'setBudgetHint':
-          'عدّل الرصيد الابتدائي من تبويب الحسابات لحساب ميزانيتك اليومية',
+      'setBudgetHint': 'أضف معاملة دخل لمتابعة ميزانيتك اليومية',
       'howItWorks': 'كيف يعمل؟',
       'budgetExplanationText':
           'يُحسب المخصص اليومي الأساسي بقسمة الرصيد المتبقي على عدد الأيام المتبقية.\n\n'
           'عند إنفاق أقل من المخصص اليومي، يُرحّل الفائض كرصيد إضافي لليوم التالي.\n\n'
           'إذا تجاوزت الحد اليومي، يعود الفائض إلى الصفر ويتعدل المخصص الأساسي تلقائياً حسب رصيدك الجديد.\n\n'
-          'دخل اليوم يرفع ميزانيتك المتاحة لليوم فوراً.\n\n'
-          'التحويلات بين الحسابات لا تؤثر على ميزانيتك.',
+          'دخل اليوم يرفع ميزانيتك المتاحة لليوم فوراً.',
       'ended': 'انتهت',
 
       // Home & Navigation
       'settings': 'الإعدادات',
       'addTransaction': 'إضافة معاملة',
-      'transferToAccount': 'تحويل إلى {}',
-      'transferFromAccount': 'تحويل من {}',
 
       // Security & PIN
       'security': 'الأمان',
@@ -499,7 +435,7 @@ class AppLocalizations {
       'editCategory': 'تعديل الفئة',
       'categoryName': 'اسم الفئة',
       'expense': 'مصروف',
-      'income': 'دخل',
+      'income': 'الدخل',
       'icon': 'الأيقونة',
       'color': 'اللون',
       'deleteCategory': 'حذف الفئة؟',
@@ -515,6 +451,8 @@ class AppLocalizations {
       'update': 'تحديث',
       'edit': 'تعديل',
       'delete': 'حذف',
+      'saveToDevice': 'حفظ على الجهاز',
+      'share': 'مشاركة',
 
       // Data Management
       'dataManagement': 'إدارة البيانات',
@@ -536,7 +474,7 @@ class AppLocalizations {
       // Danger Zone
       'dangerZone': 'منطقة الخطر',
       'resetAllData': 'إعادة ضبط جميع البيانات',
-      'deleteAllTransactions': 'حذف جميع المعاملات والحسابات والديون',
+      'deleteAllTransactions': 'حذف جميع المعاملات والديون',
       'resetDataQuestion': 'إعادة ضبط جميع البيانات؟',
       'resetWarning':
           'هل أنت متأكد من حذف جميع البيانات؟ لا يمكن التراجع عن هذا الإجراء.\n\nيُفضل تصدير نسخة احتياطية أولاً.',
