@@ -60,32 +60,31 @@ class PdfMonthReportData {
 class _PdfFonts {
   final pw.Font cairoRegular;
   final pw.Font cairoBold;
-  final pw.Font cairoExtraBold;
   final pw.Font outfitRegular;
+  final pw.Font outfitSemiBold;
   final pw.Font outfitBold;
-  final pw.Font outfitExtraBold;
 
   const _PdfFonts({
     required this.cairoRegular,
     required this.cairoBold,
-    required this.cairoExtraBold,
     required this.outfitRegular,
+    required this.outfitSemiBold,
     required this.outfitBold,
-    required this.outfitExtraBold,
   });
 }
 
 class PdfExpenseExporter {
-  // Exact palette matching the interactive preview & PDF specification
-  static final _brandBlue = PdfColor.fromInt(0xFF0B57D0);
-  static final _textPrimary = PdfColor.fromInt(0xFF1A1C22);
-  static final _textSecondary = PdfColor.fromInt(0xFF5F6368);
-  static final _dividerColor = PdfColor.fromInt(0xFFE5EAF2);
-  static final _softBg = PdfColor.fromInt(0xFFF3F6FC);
-  static final _totalBg = PdfColor.fromInt(0xFFEEF3FB);
-  static final _totalLineColor = PdfColor.fromInt(0xFFBDC5D4);
-  static final _incomeGreen = PdfColor.fromInt(0xFF146C2E);
-  static final _expenseRed = PdfColor.fromInt(0xFFB3261E);
+  // Neutral Material 3 PDF palette matching the new Nabih Wallet design
+  static final _pageBg = PdfColor.fromInt(0xFFFFFFFF);
+  static final _textPrimary = PdfColor.fromInt(0xFF1B1B1C);
+  static final _textSecondary = PdfColor.fromInt(0xFF5D5F5F);
+  static final _softBg = PdfColor.fromInt(0xFFF4F3F3);
+  static final _totalBg = PdfColor.fromInt(0xFFEBE9E9);
+  static final _dividerColor = PdfColor.fromInt(0xFFE5E2E2);
+  static final _summaryDividerColor = PdfColor.fromInt(0xFFDCDADA);
+  static final _rowDividerColor = PdfColor.fromInt(0xFFECEAEA);
+  static final _incomeGreen = PdfColor.fromInt(0xFF16A34A);
+  static final _expenseRed = PdfColor.fromInt(0xFFDC2626);
 
   static const _arabicMonths = [
     'يناير',
@@ -102,26 +101,15 @@ class PdfExpenseExporter {
     'ديسمبر',
   ];
 
-  static PdfColor _solidColor(int argb) {
-    final c = PdfColor.fromInt(argb);
-    return PdfColor(c.red, c.green, c.blue);
-  }
-
-  static String _formatExportTimestamp(DateTime dt) {
-    final datePart = DateFormat('yyyy/MM/dd', 'en_US').format(dt);
-    final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
-    final hh = hour12.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
-    final period = dt.hour < 12 ? 'AM' : 'PM';
-    return '$datePart - $hh:$mm $period';
-  }
-
   static String formatMonthLabel(int year, int month, {required bool isArabic}) {
     if (isArabic) {
       return '${_arabicMonths[month - 1]} $year';
     }
     return DateFormat('MMMM yyyy', 'en_US').format(DateTime(year, month));
   }
+
+  static bool _containsArabic(String text) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(text);
 
   static pw.Widget _numericText(
     String text, {
@@ -155,13 +143,15 @@ class PdfExpenseExporter {
     final safe = amount.abs() < 0.005 ? 0.0 : amount;
     final formatted = NumberFormat('#,##0.00', 'en_US').format(safe.abs());
     final sign = safe < 0 ? '-' : '';
-    return pw.Row(
-      mainAxisSize: pw.MainAxisSize.min,
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      children: [
-        pw.Directionality(
-          textDirection: pw.TextDirection.ltr,
-          child: pw.Text(
+    final symbolIsRtl = _containsArabic(currencySymbol);
+
+    return pw.Directionality(
+      textDirection: pw.TextDirection.ltr,
+      child: pw.Row(
+        mainAxisSize: pw.MainAxisSize.min,
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.Text(
             '$sign$formatted',
             style: pw.TextStyle(
               font: numberFont,
@@ -170,17 +160,21 @@ class PdfExpenseExporter {
               color: color,
             ),
           ),
-        ),
-        pw.SizedBox(width: 3),
-        pw.Text(
-          currencySymbol,
-          style: pw.TextStyle(
-            font: symbolFont,
-            fontSize: fontSize,
-            color: color,
+          pw.SizedBox(width: 3.5),
+          pw.Directionality(
+            textDirection:
+                symbolIsRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+            child: pw.Text(
+              currencySymbol,
+              style: pw.TextStyle(
+                font: symbolFont,
+                fontSize: fontSize * 0.82,
+                color: color,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -245,7 +239,7 @@ class PdfExpenseExporter {
       return PdfCategoryExpenseSummary(
         categoryId: entry.key,
         categoryName: cat?.name ?? (isArabic ? 'غير مصنف' : 'Unknown'),
-        colorValue: cat?.color.value ?? 0xFF5F6368,
+        colorValue: cat?.color.value ?? 0xFF5D5F5F,
         totalAmount: entry.value,
         percentage: pct,
         transactionCount: categoryCounts[entry.key] ?? 0,
@@ -293,22 +287,19 @@ class PdfExpenseExporter {
     final cairoRegularData =
         await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
     final cairoBoldData = await rootBundle.load('assets/fonts/Cairo-Bold.ttf');
-    final cairoExtraBoldData =
-        await rootBundle.load('assets/fonts/Cairo-ExtraBold.ttf');
     final outfitRegularData =
         await rootBundle.load('assets/fonts/Outfit-Regular.ttf');
+    final outfitSemiBoldData =
+        await rootBundle.load('assets/fonts/Outfit-SemiBold.ttf');
     final outfitBoldData =
         await rootBundle.load('assets/fonts/Outfit-Bold.ttf');
-    final outfitExtraBoldData =
-        await rootBundle.load('assets/fonts/Outfit-ExtraBold.ttf');
 
     return _PdfFonts(
       cairoRegular: pw.Font.ttf(cairoRegularData),
       cairoBold: pw.Font.ttf(cairoBoldData),
-      cairoExtraBold: pw.Font.ttf(cairoExtraBoldData),
       outfitRegular: pw.Font.ttf(outfitRegularData),
+      outfitSemiBold: pw.Font.ttf(outfitSemiBoldData),
       outfitBold: pw.Font.ttf(outfitBoldData),
-      outfitExtraBold: pw.Font.ttf(outfitExtraBoldData),
     );
   }
 
@@ -362,7 +353,6 @@ class PdfExpenseExporter {
     _addAllMonthsSummaryPage(
       pdf: pdf,
       months: months,
-      exportedAt: DateTime.now(),
       currencySymbol: currencySymbol,
       isArabic: isArabic,
       fonts: fonts,
@@ -384,7 +374,7 @@ class PdfExpenseExporter {
       ),
       buildBackground: (context) => pw.FullPage(
         ignoreMargins: true,
-        child: pw.Container(color: PdfColors.white),
+        child: pw.Container(color: _pageBg),
       ),
     );
   }
@@ -396,47 +386,52 @@ class PdfExpenseExporter {
     required bool isArabic,
     required _PdfFonts fonts,
   }) {
+    final hasCategories = report.categories.isNotEmpty;
+
     final tableRows = <pw.TableRow>[
       pw.TableRow(
         repeat: true,
         children: [_buildCategoryTableHeader(isArabic, fonts)],
       ),
-      if (report.categories.isEmpty)
+      if (!hasCategories)
         pw.TableRow(
           children: [
-            _buildEmptyState(
-              isArabic
-                  ? 'لا توجد مصروفات مسجلة خلال هذا الشهر'
-                  : 'No expenses recorded during this month',
-              fonts,
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 10),
+              child: _buildEmptyState(
+                isArabic
+                    ? 'لا توجد مصروفات مسجلة في هذا الشهر'
+                    : 'No expenses recorded in this month',
+                fonts,
+              ),
             ),
           ],
         )
       else
-        ...report.categories.map(
-          (item) => pw.TableRow(
+        ...report.categories.asMap().entries.map((entry) {
+          final isLast = entry.key == report.categories.length - 1;
+          return pw.TableRow(
             children: [
-              _buildCategoryTableRow(item, currencySymbol, isArabic, fonts),
+              _buildCategoryTableRow(
+                entry.value,
+                currencySymbol,
+                isArabic,
+                fonts,
+                showDivider: !isLast,
+              ),
             ],
-          ),
-        ),
+          );
+        }),
     ];
 
     pdf.addPage(
       pw.MultiPage(
         pageTheme: _whitePageTheme(isArabic, fonts),
         maxPages: 100,
-        footer: (context) => _buildFooter(context, isArabic, fonts),
+        footer: (context) => _buildFooter(context, fonts),
         build: (context) => [
-          _buildDocumentHeader(
-            title: isArabic
-                ? 'تقرير المصروفات — ${report.periodLabel}'
-                : 'Expense Report — ${report.periodLabel}',
-            exportedAt: report.exportedAt,
-            isArabic: isArabic,
-            fonts: fonts,
-          ),
-          _buildSummaryCards(
+          _buildPageHeader(title: report.periodLabel, fonts: fonts),
+          _buildSummaryCard(
             totalIncome: report.totalIncome,
             totalExpense: report.totalExpense,
             remaining: report.remaining,
@@ -444,19 +439,20 @@ class PdfExpenseExporter {
             isArabic: isArabic,
             fonts: fonts,
           ),
-          pw.SizedBox(height: 12),
+          pw.SizedBox(height: 20),
           pw.Table(
             columnWidths: const {0: pw.FlexColumnWidth(1)},
             children: tableRows,
           ),
-          pw.SizedBox(height: 6),
-          _buildMonthTotalRow(
-            totalExpense: report.totalExpense,
-            hasCategories: report.categories.isNotEmpty,
-            currencySymbol: currencySymbol,
-            isArabic: isArabic,
-            fonts: fonts,
-          ),
+          if (hasCategories) ...[
+            pw.SizedBox(height: 10),
+            _buildMonthTotalStrip(
+              totalExpense: report.totalExpense,
+              currencySymbol: currencySymbol,
+              isArabic: isArabic,
+              fonts: fonts,
+            ),
+          ],
         ],
       ),
     );
@@ -465,118 +461,115 @@ class PdfExpenseExporter {
   static void _addAllMonthsSummaryPage({
     required pw.Document pdf,
     required List<PdfMonthReportData> months,
-    required DateTime exportedAt,
     required String currencySymbol,
     required bool isArabic,
     required _PdfFonts fonts,
   }) {
-    // Tabular summary per month ONLY — strictly no summing across months.
+    final totalIncome = months.fold<double>(0, (s, m) => s + m.totalIncome);
+    final totalExpense = months.fold<double>(0, (s, m) => s + m.totalExpense);
+    final totalRemaining = totalIncome - totalExpense;
+    final hasMonths = months.isNotEmpty;
+
     final tableRows = <pw.TableRow>[
       pw.TableRow(
         repeat: true,
         children: [_buildAllMonthsTableHeader(isArabic, fonts)],
       ),
-      if (months.isEmpty)
+      if (!hasMonths)
         pw.TableRow(
           children: [
-            _buildEmptyState(
-              isArabic
-                  ? 'لا توجد معاملات مسجلة بعد'
-                  : 'No transactions recorded yet',
-              fonts,
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 10),
+              child: _buildEmptyState(
+                isArabic
+                    ? 'لا توجد معاملات مسجلة بعد'
+                    : 'No transactions recorded yet',
+                fonts,
+              ),
             ),
           ],
         )
       else
-        ...months.map(
-          (monthData) => pw.TableRow(
+        ...months.asMap().entries.map((entry) {
+          final isLast = entry.key == months.length - 1;
+          return pw.TableRow(
             children: [
-              _buildSummaryMonthRow(monthData, currencySymbol, isArabic, fonts),
+              _buildSummaryMonthRow(
+                entry.value,
+                currencySymbol,
+                isArabic,
+                fonts,
+                showDivider: !isLast,
+              ),
             ],
-          ),
-        ),
+          );
+        }),
     ];
 
     pdf.addPage(
       pw.MultiPage(
         pageTheme: _whitePageTheme(isArabic, fonts),
         maxPages: 100,
-        footer: (context) => _buildFooter(context, isArabic, fonts),
+        footer: (context) => _buildFooter(context, fonts),
         build: (context) => [
-          _buildDocumentHeader(
-            title: isArabic ? 'ملخص الشهور' : 'Months Summary',
-            exportedAt: exportedAt,
+          _buildPageHeader(
+            title: isArabic ? 'ملخص جميع الشهور' : 'All Months Summary',
+            fonts: fonts,
+          ),
+          _buildSummaryCard(
+            totalIncome: totalIncome,
+            totalExpense: totalExpense,
+            remaining: totalRemaining,
+            currencySymbol: currencySymbol,
             isArabic: isArabic,
             fonts: fonts,
           ),
+          pw.SizedBox(height: 20),
           pw.Table(
             columnWidths: const {0: pw.FlexColumnWidth(1)},
             children: tableRows,
           ),
+          if (hasMonths) ...[
+            pw.SizedBox(height: 10),
+            _buildAllMonthsGrandTotalStrip(
+              totalIncome: totalIncome,
+              totalExpense: totalExpense,
+              totalRemaining: totalRemaining,
+              currencySymbol: currencySymbol,
+              isArabic: isArabic,
+              fonts: fonts,
+            ),
+          ],
         ],
       ),
     );
   }
 
-  // ── Document UI Components (Faithful to Preview) ───────────────────────────
+  // ── Document UI Components ─────────────────────────────────────────────────
 
-  static pw.Widget _buildDocumentHeader({
+  static pw.Widget _buildPageHeader({
     required String title,
-    required DateTime exportedAt,
-    required bool isArabic,
     required _PdfFonts fonts,
   }) {
-    final timestamp = _formatExportTimestamp(exportedAt);
-
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        _numericText(
-          'Nabih Wallet',
-          font: fonts.outfitExtraBold,
-          fallbackFont: fonts.cairoBold,
-          fontSize: 12,
-          color: _brandBlue,
-        ),
-        pw.SizedBox(height: 2),
         pw.Text(
           title,
           style: pw.TextStyle(
-            font: fonts.cairoExtraBold,
-            fontSize: 15,
+            font: fonts.cairoBold,
+            fontSize: 20,
             color: _textPrimary,
           ),
         ),
-        pw.SizedBox(height: 3),
-        pw.Row(
-          mainAxisSize: pw.MainAxisSize.min,
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: [
-            pw.Text(
-              isArabic ? 'تم التصدير في ' : 'Exported on ',
-              style: pw.TextStyle(
-                font: fonts.cairoRegular,
-                fontSize: 9,
-                color: _textSecondary,
-              ),
-            ),
-            _numericText(
-              timestamp,
-              font: fonts.outfitRegular,
-              fallbackFont: fonts.cairoRegular,
-              fontSize: 9,
-              color: _textSecondary,
-            ),
-          ],
-        ),
         pw.SizedBox(height: 10),
-        pw.Container(height: 1, color: _dividerColor),
-        pw.SizedBox(height: 12),
+        pw.Container(height: 0.8, color: _dividerColor),
+        pw.SizedBox(height: 16),
       ],
     );
   }
 
-  static pw.Widget _buildSummaryCards({
+  static pw.Widget _buildSummaryCard({
     required double totalIncome,
     required double totalExpense,
     required double remaining,
@@ -584,18 +577,16 @@ class PdfExpenseExporter {
     required bool isArabic,
     required _PdfFonts fonts,
   }) {
-    pw.Widget card({
+    final remainingColor = remaining < -0.004 ? _expenseRed : _textPrimary;
+
+    pw.Widget column({
       required String label,
       required double value,
       required PdfColor valueColor,
     }) {
       return pw.Expanded(
-        child: pw.Container(
-          padding: const pw.EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-          decoration: pw.BoxDecoration(
-            color: _softBg,
-            borderRadius: pw.BorderRadius.circular(8),
-          ),
+        child: pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 6),
           child: pw.Column(
             mainAxisSize: pw.MainAxisSize.min,
             crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -604,17 +595,17 @@ class PdfExpenseExporter {
                 label,
                 style: pw.TextStyle(
                   font: fonts.cairoRegular,
-                  fontSize: 9,
+                  fontSize: 9.5,
                   color: _textSecondary,
                 ),
               ),
-              pw.SizedBox(height: 3),
+              pw.SizedBox(height: 4),
               _currencyWidget(
                 amount: value,
                 currencySymbol: currencySymbol,
-                fontSize: 10,
+                fontSize: 13.5,
                 color: valueColor,
-                numberFont: fonts.outfitExtraBold,
+                numberFont: fonts.outfitBold,
                 symbolFont: fonts.cairoBold,
               ),
             ],
@@ -623,46 +614,60 @@ class PdfExpenseExporter {
       );
     }
 
-    return pw.Row(
-      children: [
-        card(
-          label: isArabic ? 'الدخل' : 'Income',
-          value: totalIncome,
-          valueColor: _incomeGreen,
-        ),
-        pw.SizedBox(width: 8),
-        card(
-          label: isArabic ? 'المصروف' : 'Expense',
-          value: totalExpense,
-          valueColor: _expenseRed,
-        ),
-        pw.SizedBox(width: 8),
-        card(
-          label: isArabic ? 'المتبقي' : 'Remaining',
-          value: remaining,
-          valueColor: _brandBlue,
-        ),
-      ],
+    pw.Widget verticalDivider() => pw.Container(
+          width: 0.75,
+          height: 32,
+          color: _summaryDividerColor,
+        );
+
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+      decoration: pw.BoxDecoration(
+        color: _softBg,
+        borderRadius: pw.BorderRadius.circular(16),
+      ),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          column(
+            label: isArabic ? 'الدخل' : 'Income',
+            value: totalIncome,
+            valueColor: _incomeGreen,
+          ),
+          verticalDivider(),
+          column(
+            label: isArabic ? 'المصروف' : 'Expense',
+            value: totalExpense,
+            valueColor: _expenseRed,
+          ),
+          verticalDivider(),
+          column(
+            label: isArabic ? 'المتبقي' : 'Remaining',
+            value: remaining,
+            valueColor: remainingColor,
+          ),
+        ],
+      ),
     );
   }
 
   static pw.Widget _buildCategoryTableHeader(bool isArabic, _PdfFonts fonts) {
     final endAlign = isArabic ? pw.TextAlign.left : pw.TextAlign.right;
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 14),
       decoration: pw.BoxDecoration(
         color: _softBg,
-        borderRadius: pw.BorderRadius.circular(6),
+        borderRadius: pw.BorderRadius.circular(10),
       ),
       child: pw.Row(
         children: [
           pw.Expanded(
-            flex: 50,
+            flex: 52,
             child: pw.Text(
               isArabic ? 'الفئة' : 'Category',
               style: pw.TextStyle(
                 font: fonts.cairoBold,
-                fontSize: 10,
+                fontSize: 9,
                 color: _textSecondary,
               ),
             ),
@@ -674,19 +679,19 @@ class PdfExpenseExporter {
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(
                 font: fonts.cairoBold,
-                fontSize: 10,
+                fontSize: 9,
                 color: _textSecondary,
               ),
             ),
           ),
           pw.Expanded(
-            flex: 30,
+            flex: 28,
             child: pw.Text(
               isArabic ? 'المبلغ' : 'Amount',
               textAlign: endAlign,
               style: pw.TextStyle(
                 font: fonts.cairoBold,
-                fontSize: 10,
+                fontSize: 9,
                 color: _textSecondary,
               ),
             ),
@@ -700,42 +705,31 @@ class PdfExpenseExporter {
     PdfCategoryExpenseSummary item,
     String currencySymbol,
     bool isArabic,
-    _PdfFonts fonts,
-  ) {
+    _PdfFonts fonts, {
+    required bool showDivider,
+  }) {
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const pw.EdgeInsets.symmetric(vertical: 10, horizontal: 14),
       decoration: pw.BoxDecoration(
-        border: pw.Border(
-          bottom: pw.BorderSide(color: _dividerColor, width: 0.8),
-        ),
+        color: _pageBg,
+        border: showDivider
+            ? pw.Border(
+                bottom: pw.BorderSide(color: _rowDividerColor, width: 0.6),
+              )
+            : null,
       ),
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
           pw.Expanded(
-            flex: 50,
-            child: pw.Row(
-              children: [
-                pw.Container(
-                  width: 8,
-                  height: 8,
-                  decoration: pw.BoxDecoration(
-                    color: _solidColor(item.colorValue),
-                    shape: pw.BoxShape.circle,
-                  ),
-                ),
-                pw.SizedBox(width: 7),
-                pw.Expanded(
-                  child: pw.Text(
-                    item.categoryName,
-                    style: pw.TextStyle(
-                      font: fonts.cairoBold,
-                      fontSize: 10,
-                      color: _textPrimary,
-                    ),
-                  ),
-                ),
-              ],
+            flex: 52,
+            child: pw.Text(
+              item.categoryName,
+              style: pw.TextStyle(
+                font: fonts.cairoBold,
+                fontSize: 10.5,
+                color: _textPrimary,
+              ),
             ),
           ),
           pw.Expanded(
@@ -743,7 +737,7 @@ class PdfExpenseExporter {
             child: pw.Center(
               child: _numericText(
                 '${item.percentage.toStringAsFixed(1)}%',
-                font: fonts.outfitRegular,
+                font: fonts.outfitSemiBold,
                 fallbackFont: fonts.cairoRegular,
                 fontSize: 10,
                 color: _textSecondary,
@@ -751,7 +745,7 @@ class PdfExpenseExporter {
             ),
           ),
           pw.Expanded(
-            flex: 30,
+            flex: 28,
             child: pw.Align(
               alignment: isArabic
                   ? pw.Alignment.centerLeft
@@ -759,7 +753,7 @@ class PdfExpenseExporter {
               child: _currencyWidget(
                 amount: item.totalAmount,
                 currencySymbol: currencySymbol,
-                fontSize: 10,
+                fontSize: 10.5,
                 color: _textPrimary,
                 numberFont: fonts.outfitBold,
                 symbolFont: fonts.cairoBold,
@@ -771,78 +765,72 @@ class PdfExpenseExporter {
     );
   }
 
-  static pw.Widget _buildMonthTotalRow({
+  static pw.Widget _buildMonthTotalStrip({
     required double totalExpense,
-    required bool hasCategories,
     required String currencySymbol,
     required bool isArabic,
     required _PdfFonts fonts,
   }) {
-    return pw.Column(
-      children: [
-        pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: pw.BoxDecoration(
-            color: _totalBg,
-            borderRadius: pw.BorderRadius.circular(6),
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+      decoration: pw.BoxDecoration(
+        color: _totalBg,
+        borderRadius: pw.BorderRadius.circular(12),
+      ),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.Expanded(
+            flex: 52,
+            child: pw.Text(
+              isArabic ? 'الإجمالي' : 'Total',
+              style: pw.TextStyle(
+                font: fonts.cairoBold,
+                fontSize: 10.5,
+                color: _textPrimary,
+              ),
+            ),
           ),
-          child: pw.Row(
-            children: [
-              pw.Expanded(
-                flex: 50,
-                child: pw.Text(
-                  isArabic ? 'الإجمالي' : 'Total',
-                  style: pw.TextStyle(
-                    font: fonts.cairoExtraBold,
-                    fontSize: 10.5,
-                    color: _textPrimary,
-                  ),
-                ),
+          pw.Expanded(
+            flex: 20,
+            child: pw.Center(
+              child: _numericText(
+                '100%',
+                font: fonts.outfitBold,
+                fallbackFont: fonts.cairoBold,
+                fontSize: 10,
+                color: _textSecondary,
               ),
-              pw.Expanded(
-                flex: 20,
-                child: pw.Center(
-                  child: _numericText(
-                    hasCategories ? '100%' : '0%',
-                    font: fonts.outfitExtraBold,
-                    fallbackFont: fonts.cairoBold,
-                    fontSize: 10.5,
-                    color: _brandBlue,
-                  ),
-                ),
-              ),
-              pw.Expanded(
-                flex: 30,
-                child: pw.Align(
-                  alignment: isArabic
-                      ? pw.Alignment.centerLeft
-                      : pw.Alignment.centerRight,
-                  child: _currencyWidget(
-                    amount: totalExpense,
-                    currencySymbol: currencySymbol,
-                    fontSize: 10.5,
-                    color: _textPrimary,
-                    numberFont: fonts.outfitExtraBold,
-                    symbolFont: fonts.cairoExtraBold,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-        pw.SizedBox(height: 4),
-        pw.Container(height: 1.5, color: _totalLineColor),
-      ],
+          pw.Expanded(
+            flex: 28,
+            child: pw.Align(
+              alignment: isArabic
+                  ? pw.Alignment.centerLeft
+                  : pw.Alignment.centerRight,
+              child: _currencyWidget(
+                amount: totalExpense,
+                currencySymbol: currencySymbol,
+                fontSize: 11,
+                color: _textPrimary,
+                numberFont: fonts.outfitBold,
+                symbolFont: fonts.cairoBold,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   static pw.Widget _buildAllMonthsTableHeader(bool isArabic, _PdfFonts fonts) {
     final endAlign = isArabic ? pw.TextAlign.left : pw.TextAlign.right;
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 14),
       decoration: pw.BoxDecoration(
         color: _softBg,
-        borderRadius: pw.BorderRadius.circular(6),
+        borderRadius: pw.BorderRadius.circular(10),
       ),
       child: pw.Row(
         children: [
@@ -852,7 +840,7 @@ class PdfExpenseExporter {
               isArabic ? 'الشهر' : 'Month',
               style: pw.TextStyle(
                 font: fonts.cairoBold,
-                fontSize: 10,
+                fontSize: 9,
                 color: _textSecondary,
               ),
             ),
@@ -864,7 +852,7 @@ class PdfExpenseExporter {
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(
                 font: fonts.cairoBold,
-                fontSize: 10,
+                fontSize: 9,
                 color: _textSecondary,
               ),
             ),
@@ -876,7 +864,7 @@ class PdfExpenseExporter {
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(
                 font: fonts.cairoBold,
-                fontSize: 10,
+                fontSize: 9,
                 color: _textSecondary,
               ),
             ),
@@ -888,7 +876,7 @@ class PdfExpenseExporter {
               textAlign: endAlign,
               style: pw.TextStyle(
                 font: fonts.cairoBold,
-                fontSize: 10,
+                fontSize: 9,
                 color: _textSecondary,
               ),
             ),
@@ -902,16 +890,23 @@ class PdfExpenseExporter {
     PdfMonthReportData monthData,
     String currencySymbol,
     bool isArabic,
-    _PdfFonts fonts,
-  ) {
+    _PdfFonts fonts, {
+    required bool showDivider,
+  }) {
+    final remColor = monthData.remaining < -0.004 ? _expenseRed : _textPrimary;
+
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const pw.EdgeInsets.symmetric(vertical: 10, horizontal: 14),
       decoration: pw.BoxDecoration(
-        border: pw.Border(
-          bottom: pw.BorderSide(color: _dividerColor, width: 0.8),
-        ),
+        color: _pageBg,
+        border: showDivider
+            ? pw.Border(
+                bottom: pw.BorderSide(color: _rowDividerColor, width: 0.6),
+              )
+            : null,
       ),
       child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
           pw.Expanded(
             flex: 28,
@@ -930,7 +925,7 @@ class PdfExpenseExporter {
               child: _currencyWidget(
                 amount: monthData.totalIncome,
                 currencySymbol: currencySymbol,
-                fontSize: 9.5,
+                fontSize: 10,
                 color: _incomeGreen,
                 numberFont: fonts.outfitBold,
                 symbolFont: fonts.cairoBold,
@@ -943,7 +938,7 @@ class PdfExpenseExporter {
               child: _currencyWidget(
                 amount: monthData.totalExpense,
                 currencySymbol: currencySymbol,
-                fontSize: 9.5,
+                fontSize: 10,
                 color: _expenseRed,
                 numberFont: fonts.outfitBold,
                 symbolFont: fonts.cairoBold,
@@ -959,8 +954,85 @@ class PdfExpenseExporter {
               child: _currencyWidget(
                 amount: monthData.remaining,
                 currencySymbol: currencySymbol,
-                fontSize: 9.5,
-                color: _brandBlue,
+                fontSize: 10,
+                color: remColor,
+                numberFont: fonts.outfitBold,
+                symbolFont: fonts.cairoBold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static pw.Widget _buildAllMonthsGrandTotalStrip({
+    required double totalIncome,
+    required double totalExpense,
+    required double totalRemaining,
+    required String currencySymbol,
+    required bool isArabic,
+    required _PdfFonts fonts,
+  }) {
+    final remColor = totalRemaining < -0.004 ? _expenseRed : _textPrimary;
+
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+      decoration: pw.BoxDecoration(
+        color: _totalBg,
+        borderRadius: pw.BorderRadius.circular(12),
+      ),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.Expanded(
+            flex: 28,
+            child: pw.Text(
+              isArabic ? 'الإجمالي الكلي' : 'Grand Total',
+              style: pw.TextStyle(
+                font: fonts.cairoBold,
+                fontSize: 10,
+                color: _textPrimary,
+              ),
+            ),
+          ),
+          pw.Expanded(
+            flex: 24,
+            child: pw.Center(
+              child: _currencyWidget(
+                amount: totalIncome,
+                currencySymbol: currencySymbol,
+                fontSize: 10,
+                color: _incomeGreen,
+                numberFont: fonts.outfitBold,
+                symbolFont: fonts.cairoBold,
+              ),
+            ),
+          ),
+          pw.Expanded(
+            flex: 24,
+            child: pw.Center(
+              child: _currencyWidget(
+                amount: totalExpense,
+                currencySymbol: currencySymbol,
+                fontSize: 10,
+                color: _expenseRed,
+                numberFont: fonts.outfitBold,
+                symbolFont: fonts.cairoBold,
+              ),
+            ),
+          ),
+          pw.Expanded(
+            flex: 24,
+            child: pw.Align(
+              alignment: isArabic
+                  ? pw.Alignment.centerLeft
+                  : pw.Alignment.centerRight,
+              child: _currencyWidget(
+                amount: totalRemaining,
+                currencySymbol: currencySymbol,
+                fontSize: 10,
+                color: remColor,
                 numberFont: fonts.outfitBold,
                 symbolFont: fonts.cairoBold,
               ),
@@ -973,11 +1045,10 @@ class PdfExpenseExporter {
 
   static pw.Widget _buildEmptyState(String message, _PdfFonts fonts) {
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(vertical: 20, horizontal: 12),
+      padding: const pw.EdgeInsets.symmetric(vertical: 20, horizontal: 16),
       decoration: pw.BoxDecoration(
-        border: pw.Border(
-          bottom: pw.BorderSide(color: _dividerColor, width: 0.8),
-        ),
+        color: _softBg,
+        borderRadius: pw.BorderRadius.circular(12),
       ),
       child: pw.Center(
         child: pw.Text(
@@ -992,66 +1063,24 @@ class PdfExpenseExporter {
     );
   }
 
-  static pw.Widget _buildFooter(
-    pw.Context context,
-    bool isArabic,
-    _PdfFonts fonts,
-  ) {
-    return pw.Column(
-      children: [
-        pw.Container(height: 0.8, color: _dividerColor),
-        pw.SizedBox(height: 6),
-        pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(
-              isArabic
-                  ? 'أُنشئ تلقائياً عبر تطبيق Nabih Wallet'
-                  : 'Generated automatically by Nabih Wallet',
-              style: pw.TextStyle(
-                font: fonts.cairoRegular,
-                fontSize: 8,
-                color: _textSecondary,
-              ),
+  static pw.Widget _buildFooter(pw.Context context, _PdfFonts fonts) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 12),
+      child: pw.Column(
+        children: [
+          pw.Container(height: 0.6, color: _dividerColor),
+          pw.SizedBox(height: 8),
+          pw.Center(
+            child: _numericText(
+              '${context.pageNumber} / ${context.pagesCount}',
+              font: fonts.outfitRegular,
+              fallbackFont: fonts.cairoRegular,
+              fontSize: 9,
+              color: _textSecondary,
             ),
-            pw.Row(
-              mainAxisSize: pw.MainAxisSize.min,
-              children: [
-                pw.Text(
-                  isArabic ? 'صفحة ' : 'Page ',
-                  style: pw.TextStyle(
-                    font: fonts.cairoRegular,
-                    fontSize: 8,
-                    color: _textSecondary,
-                  ),
-                ),
-                _numericText(
-                  '${context.pageNumber}',
-                  font: fonts.outfitRegular,
-                  fallbackFont: fonts.cairoRegular,
-                  fontSize: 8,
-                  color: _textSecondary,
-                ),
-                pw.Text(
-                  isArabic ? ' من ' : ' of ',
-                  style: pw.TextStyle(
-                    font: fonts.cairoRegular,
-                    fontSize: 8,
-                    color: _textSecondary,
-                  ),
-                ),
-                _numericText(
-                  '${context.pagesCount}',
-                  font: fonts.outfitRegular,
-                  fallbackFont: fonts.cairoRegular,
-                  fontSize: 8,
-                  color: _textSecondary,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1083,9 +1112,7 @@ class PdfExpenseExporter {
     }
     await Share.shareXFiles(
       [XFile(file.path, mimeType: 'application/pdf')],
-      subject: isArabic
-          ? 'تقرير مصروفات Nabih Wallet'
-          : 'Nabih Wallet Expense Report',
+      subject: isArabic ? 'تقرير المصروفات' : 'Expense Report',
     );
   }
 
